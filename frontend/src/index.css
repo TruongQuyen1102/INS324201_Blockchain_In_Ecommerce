@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  /* Primary Colors */
+  --color-brand-primary: #0056D2;
+  --color-brand-primary-dark: #0048B0;
+  --color-brand-primary-light: #E3EEFF;
+
+  /* Secondary Colors */
+  --color-brand-navy: #002761;
+  --color-brand-slate: #48546E;
+  --color-brand-ice: #F3F8FF;
+
+  /* Neutral Colors */
+  --color-neutral-bg: #F5F5F5;
+  --color-neutral-border: #DAE1ED;
+  --color-neutral-muted: #757575;
+  --color-neutral-dark: #1F1F1F;
+
+  /* Semantic Colors */
+  --color-semantic-success: #1B8057;
+  --color-semantic-warning: #F28100;
+  --color-semantic-error: #D32F2F;
+  --color-semantic-info: #0056D2;
+
+  /* Typography */
+  --font-sans: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    color: #1F1F1F;
+    background-color: #FFFFFF;
+  }
+
+  button,
+  a {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+/* Custom utility styling */
+.shadow-card {
+  box-shadow: 0 2px 12px rgba(0, 39, 97, 0.05);
+}
+
+.shadow-card-hover {
+  box-shadow: 0 10px 28px rgba(0, 39, 97, 0.1);
+}
+
+.hero-gradient {
+  background: linear-gradient(125deg, #001B44 0%, #002761 45%, #0048B0 100%);
+}
+
+.promo-gradient {
+  background: linear-gradient(120deg, #001E4D 0%, #002D72 60%, #003E9C 100%);
+}
