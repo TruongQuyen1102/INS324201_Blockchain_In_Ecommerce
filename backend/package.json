@@ -1,0 +1,20 @@
+{
+  "name": "g6-stablecoin-backend",
+  "version": "1.0.0",
+  "description": "Group 6 — Course E-Commerce + ERC-20 Stablecoin BIP44 Payment Gateway & Auto-Sweeping Backend",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test:hd": "node src/scripts/verifyHdWallet.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "ethers": "^6.13.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.12.0"
+  }
+}
