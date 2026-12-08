@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Management — Technician Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#0056D2", "primary-light": "#E3EEFF", "navy-blue": "#002761",
+            "slate-blue": "#48546E", "ice-blue": "#F3F8FF", "border-gray": "#DAE1ED",
+            success: "#1B8057", error: "#D32F2F", "medium-gray": "#757575"
+          },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-ice-blue min-h-screen flex font-sans">
+  <aside id="app-sidebar" class="w-64 bg-white border-r border-border-gray flex flex-col shrink-0"></aside>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <header id="app-topbar" class="h-16 bg-white border-b border-border-gray px-8 flex items-center justify-between"></header>
+
+    <main class="p-8 space-y-6">
+      <div class="bg-white rounded-xl border border-border-gray p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div class="flex items-center gap-2">
+            <input id="q" type="text" placeholder="Search ID, name, email..." class="rounded-lg border-border-gray text-sm px-3 py-2 w-64" />
+            <select id="role-filter" class="rounded-lg border-border-gray text-sm px-3 py-2">
+              <option value="">All Roles</option>
+              <option value="Customer">Customer</option>
+              <option value="Sales">Sales</option>
+              <option value="Technician">Technician</option>
+            </select>
+            <button onclick="loadUsers()" class="px-4 py-2 rounded-lg bg-ice-blue text-primary text-sm font-bold">Search</button>
+          </div>
+          <button onclick="openUserModal()" class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-bold">+ Create User</button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="border-b border-border-gray text-xs uppercase text-slate-blue bg-ice-blue">
+                <th class="py-3 px-3">ID</th>
+                <th class="py-3 px-3">Full Name</th>
+                <th class="py-3 px-3">Email</th>
+                <th class="py-3 px-3">Phone</th>
+                <th class="py-3 px-3">Role</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody" class="divide-y divide-border-gray"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Create/Edit User Modal -->
+  <div id="user-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+      <h3 id="user-modal-title" class="text-lg font-bold text-navy-blue">Create User</h3>
+      <form id="user-form" class="space-y-3">
+        <input type="hidden" id="u-id" />
+        <div>
+          <label class="block text-xs font-bold text-navy-blue mb-1">Full Name</label>
+          <input id="u-name" type="text" required class="w-full rounded-lg border-border-gray text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-navy-blue mb-1">Email</label>
+          <input id="u-email" type="email" required class="w-full rounded-lg border-border-gray text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-navy-blue mb-1">Phone Number</label>
+          <input id="u-phone" type="text" class="w-full rounded-lg border-border-gray text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-navy-blue mb-1">Role</label>
+          <select id="u-role" class="w-full rounded-lg border-border-gray text-sm">
+            <option value="Customer">Customer</option>
+            <option value="Sales">Sales</option>
+            <option value="Technician">Technician</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-navy-blue mb-1">Password <span id="u-pass-hint" class="text-medium-gray font-normal"></span></label>
+          <input id="u-pass" type="password" class="w-full rounded-lg border-border-gray text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="document.getElementById('user-modal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-border-gray text-sm">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-bold">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    requireTechnicianAuth();
+    renderShell("users", "User Management");
+
+    async function loadUsers() {
+      const q = document.getElementById("q").value;
+      const role = document.getElementById("role-filter").value;
+      const data = await apiFetch(`/api/technician/users?q=${encodeURIComponent(q)}&role=${encodeURIComponent(role)}`);
+      document.getElementById("users-tbody").innerHTML = data.users
+        .map((u) => `
+          <tr class="hover:bg-ice-blue/40">
+            <td class="py-3 px-3 font-mono text-xs">#${u.user_id}</td>
+            <td class="py-3 px-3 font-semibold text-navy-blue">${u.full_name}</td>
+            <td class="py-3 px-3 text-slate-blue">${u.email}</td>
+            <td class="py-3 px-3 text-xs">${u.phone_number || "-"}</td>
+            <td class="py-3 px-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-light text-primary">${u.role}</span></td>
+            <td class="py-3 px-3">
+              <button onclick="toggleStatus(${u.user_id}, ${!u.is_active})"
+                class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.is_active ? "bg-green-100 text-success" : "bg-red-100 text-error"}">
+                ${u.is_active ? "Active" : "Inactive"}
+              </button>
+            </td>
+            <td class="py-3 px-3 text-right">
+              <button onclick='openUserModal(${JSON.stringify(u)})' class="px-2.5 py-1 rounded border border-border-gray text-xs font-semibold">Edit</button>
+            </td>
+          </tr>`)
+        .join("");
+    }
+
+    function openUserModal(u = null) {
+      document.getElementById("u-id").value = u ? u.user_id : "";
+      document.getElementById("u-name").value = u ? u.full_name : "";
+      document.getElementById("u-email").value = u ? u.email : "";
+      document.getElementById("u-phone").value = u ? u.phone_number || "" : "";
+      const roleEl = document.getElementById("u-role");
+      roleEl.value = u ? u.role : "Customer";
+      roleEl.disabled = Boolean(u && u.role === "Customer");
+      roleEl.classList.toggle("bg-light-gray", roleEl.disabled);
+      roleEl.classList.toggle("cursor-not-allowed", roleEl.disabled);
+      document.getElementById("u-pass").value = "";
+      document.getElementById("u-pass").required = !u;
+      document.getElementById("u-pass-hint").textContent = u ? "(leave blank to keep current)" : "(required)";
+      document.getElementById("user-modal-title").textContent = u ? `Edit User #${u.user_id}` : "Create User";
+      document.getElementById("user-modal").classList.remove("hidden");
+    }
+
+    async function toggleStatus(id, nextState) {
+      await apiFetch(`/api/technician/users/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: nextState }),
+      });
+      loadUsers();
+    }
+
+    document.getElementById("user-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("u-id").value;
+      const payload = {
+        full_name: document.getElementById("u-name").value,
+        email: document.getElementById("u-email").value,
+        phone_number: document.getElementById("u-phone").value,
+        role: document.getElementById("u-role").value,
+        password: document.getElementById("u-pass").value,
+        is_active: true,
+      };
+      try {
+        if (id) {
+          await apiFetch(`/api/technician/users/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        } else {
+          await apiFetch("/api/technician/users", { method: "POST", body: JSON.stringify(payload) });
+        }
+        document.getElementById("user-modal").classList.add("hidden");
+        loadUsers();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    loadUsers();
+  </script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Technician Login — G6 Stablecoin Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#0056D2",
+            "primary-hover": "#0048B0",
+            "primary-light": "#E3EEFF",
+            "navy-blue": "#002761",
+            "slate-blue": "#48546E",
+            "ice-blue": "#F3F8FF",
+            "border-gray": "#DAE1ED",
+          },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-ice-blue min-h-screen flex items-center justify-center p-4 font-sans">
+  <div class="w-full max-w-md bg-white rounded-2xl border border-border-gray shadow-sm p-8">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-11 h-11 rounded-xl bg-primary flex items-center justify-center text-white font-bold text-xl">G6</div>
+      <div>
+        <h1 class="text-2xl font-bold text-navy-blue leading-tight">Portal Login</h1>
+        <p class="text-sm text-slate-blue">Skills Course & Stablecoin Payment Gateway</p>
+      </div>
+    </div>
+
+    <div id="error-box" class="hidden mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium"></div>
+
+    <form id="login-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-semibold text-navy-blue mb-1">Email Address</label>
+        <input id="email" type="email" required value="quyen.tech@g6.edu"
+          class="w-full rounded-lg border-border-gray focus:border-primary focus:ring-primary text-sm px-3.5 py-2.5"
+          placeholder="quyen.tech@g6.edu" />
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-navy-blue mb-1">Password</label>
+        <input id="password" type="password" required value="quyen123"
+          class="w-full rounded-lg border-border-gray focus:border-primary focus:ring-primary text-sm px-3.5 py-2.5"
+          placeholder="••••••••" />
+      </div>
+      <button type="submit" id="submit-btn"
+        class="w-full bg-primary hover:bg-primary-hover text-white font-semibold py-2.5 rounded-lg transition text-sm">
+        Sign In
+      </button>
+    </form>
+
+    <div class="mt-6 pt-5 border-t border-border-gray text-xs text-slate-blue space-y-1">
+      <div class="font-semibold text-navy-blue">Demo Technician Account:</div>
+      <div>Email: <code class="bg-ice-blue px-1.5 py-0.5 rounded">quyen.tech@g6.edu</code> | Pass: <code class="bg-ice-blue px-1.5 py-0.5 rounded">quyen123</code></div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("error-box");
+      errBox.classList.add("hidden");
+
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Đăng nhập thất bại.");
+
+        localStorage.setItem("g6_token", data.token);
+        localStorage.setItem("g6_user", JSON.stringify(data.user));
+
+        // ====================================================================
+        // [MERGE HOOK - PHÂN LUỒNG THEO ROLE SAU KHI ĐĂNG NHẬP]
+        // Khi bạn ghép code của thành viên Sales & Customer vào chung project,
+        // chỉ cần thay đổi đường dẫn tương ứng dưới đây:
+        // ====================================================================
+        if (data.user.role === "Technician") {
+          window.location.href = "/dashboard.html";
+        } else if (data.user.role === "Sales") {
+          // TODO [MERGE]: Thay dòng alert bên dưới bằng link Dashboard của Sales, ví dụ:
+          // window.location.href = "/sales/dashboard.html";
+          alert("Đăng nhập Sales thành công! Hãy gắn link Sales Dashboard tại login.html (dòng [MERGE HOOK]).");
+        } else if (data.user.role === "Customer") {
+          // TODO [MERGE]: Thay dòng alert bên dưới bằng link Trang chủ / Khóa học của Customer, ví dụ:
+          // window.location.href = "/customer/index.html";
+          alert("Đăng nhập Customer thành công! Hãy gắn link Customer Storefront tại login.html (dòng [MERGE HOOK]).");
+        }
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

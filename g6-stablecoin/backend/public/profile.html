@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile Settings — Course Technician Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#0056D2", "on-primary": "#FFFFFF", "primary-hover": "#0048B0", "primary-light": "#E3EEFF",
+            "navy-blue": "#002761", "slate-blue": "#48546E", "ice-blue": "#F3F8FF",
+            "white": "#FFFFFF", "light-gray": "#F5F5F5", "border-gray": "#DAE1ED",
+            "medium-gray": "#757575", "dark-gray": "#1F1F1F",
+            "success": "#1B8057", "on-success": "#FFFFFF", "error": "#D32F2F",
+          },
+          borderRadius: { pill: "6px", DEFAULT: "8px", card: "12px", full: "9999px" },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+</head>
+<body class="bg-light-gray text-dark-gray font-sans antialiased">
+  <div class="min-h-screen w-full max-w-[1440px] mx-auto bg-light-gray flex">
+    <aside id="app-sidebar" class="w-[250px] shrink-0 bg-white border-r border-border-gray min-h-screen flex flex-col justify-between"></aside>
+
+    <div class="flex-1 min-w-0 flex flex-col bg-light-gray">
+      <header id="app-topbar" class="h-16 bg-white border-b border-border-gray px-8 flex items-center justify-between gap-4 shrink-0"></header>
+
+      <main class="flex-1 p-8 flex flex-col">
+        <div class="w-full max-w-[1120px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- LEFT COLUMN (4 cols): ACCOUNT SUMMARY & AVATAR CARD -->
+          <section aria-label="Account Summary" class="lg:col-span-4 bg-white rounded-card border border-border-gray p-6 flex flex-col items-center text-center gap-4">
+            <div class="relative mt-1">
+              <div id="avatar-circle" class="w-[104px] h-[104px] rounded-full bg-ice-blue border-2 border-primary flex items-center justify-center overflow-hidden">
+                <span id="avatar-initials" class="text-[28px] font-bold text-navy-blue">TQ</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col items-center gap-1">
+              <h2 id="summary-name" class="text-xl font-semibold text-navy-blue">Truong Quyen</h2>
+              <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                <span class="inline-flex items-center px-2.5 py-0.5 bg-primary-light text-primary rounded-pill text-[11px] font-bold uppercase">Technician</span>
+                <span class="inline-flex items-center px-2.5 py-0.5 bg-success text-on-success rounded-pill text-[11px] font-bold uppercase">Active</span>
+              </div>
+            </div>
+
+            <div class="w-full pt-4 border-t border-border-gray flex flex-col gap-2.5 text-left">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[13px] text-medium-gray">User ID</span>
+                <span id="summary-id" class="text-[13px] font-semibold text-navy-blue tabular-nums">#USR-009</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[13px] text-medium-gray">Email</span>
+                <span id="summary-email" class="text-[13px] font-semibold text-dark-gray">quyen.tech@g6.edu</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[13px] text-medium-gray">Phone</span>
+                <span id="summary-phone" class="text-[13px] font-semibold text-dark-gray tabular-nums">+84931245689</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- RIGHT COLUMN (8 cols): STACKED SETTINGS CARDS -->
+          <div class="lg:col-span-8 flex flex-col gap-6">
+            <!-- CARD 1: PERSONAL INFORMATION -->
+            <section class="bg-white rounded-card border border-border-gray p-6 flex flex-col gap-5">
+              <div class="flex flex-col gap-1">
+                <h2 class="text-xl font-semibold text-navy-blue">Personal Information</h2>
+                <p class="text-sm text-medium-gray">Update your display name shown across audit logs and support chats.</p>
+              </div>
+
+              <form id="personal-info-form" class="flex flex-col gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="flex flex-col gap-1.5">
+                    <label for="full-name-input" class="text-sm font-semibold text-navy-blue">Full Name</label>
+                    <input id="full-name-input" type="text" required class="w-full h-12 px-4 bg-white border border-border-gray rounded text-base text-dark-gray focus:border-primary focus:ring-1 focus:ring-primary" />
+                  </div>
+                  <div class="flex flex-col gap-1.5">
+                    <label for="phone-input" class="text-sm font-semibold text-navy-blue">Phone Number</label>
+                    <input id="phone-input" type="tel" class="w-full h-12 px-4 bg-white border border-border-gray rounded text-base text-dark-gray tabular-nums focus:border-primary focus:ring-1 focus:ring-primary" />
+                    <span class="text-xs text-medium-gray">International format with country code</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label class="text-sm font-semibold text-navy-blue">Registered Email Address</label>
+                  <div class="relative">
+                    <span class="material-symbols-outlined text-[18px] text-slate-blue absolute left-3.5 top-1/2 -translate-y-1/2">lock</span>
+                    <input id="email-readonly" type="email" disabled class="w-full h-12 pl-10 pr-4 bg-light-gray border border-border-gray rounded text-base text-slate-blue cursor-not-allowed" />
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label class="text-sm font-semibold text-navy-blue">Role</label>
+                  <input type="text" value="Technician (Blockchain Operations)" disabled class="w-full h-12 px-4 bg-light-gray border border-border-gray rounded text-base text-slate-blue cursor-not-allowed" />
+                </div>
+
+                <div class="pt-3 border-t border-border-gray flex items-center justify-end gap-2">
+                  <a href="/dashboard.html" class="h-10 px-6 inline-flex items-center bg-white border border-border-gray text-slate-blue hover:bg-ice-blue rounded text-sm font-semibold">Cancel</a>
+                  <button type="submit" class="h-10 px-6 bg-primary hover:bg-primary-hover text-on-primary rounded text-sm font-semibold">Save Changes</button>
+                </div>
+              </form>
+            </section>
+
+            <!-- CARD 2: COMPACT ACCOUNT SECURITY CARD -->
+            <section class="bg-white rounded-card border border-border-gray p-6 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-start gap-4 min-w-0 flex-1">
+                <div class="w-11 h-11 rounded bg-ice-blue border border-border-gray text-primary flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[22px]">shield_lock</span>
+                </div>
+                <div class="flex flex-col gap-1 min-w-0">
+                  <h2 class="text-xl font-semibold text-navy-blue">Password &amp; Security</h2>
+                  <p class="text-sm text-medium-gray">Update your administrative password regularly to keep the Technician Portal secure.</p>
+                </div>
+              </div>
+
+              <a href="/change-password.html" class="inline-flex items-center justify-center gap-1.5 h-11 px-4 bg-white border border-primary text-primary hover:bg-ice-blue rounded text-sm font-semibold shrink-0">
+                <span class="material-symbols-outlined text-[18px]">key</span>
+                <span>Change Password</span>
+              </a>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    const me = requireTechnicianAuth();
+    renderShell("profile", "Profile Settings", `<span class="text-[13px] text-medium-gray">Technician Portal / Profile</span>`);
+
+    if (me) {
+      document.getElementById("avatar-initials").textContent = getInitials(me.full_name);
+      document.getElementById("summary-name").textContent = me.full_name;
+      document.getElementById("summary-id").textContent = `#USR-${String(me.user_id).padStart(3, "0")}`;
+      document.getElementById("summary-email").textContent = me.email;
+      document.getElementById("summary-phone").textContent = me.phone_number || "-";
+      document.getElementById("full-name-input").value = me.full_name || "";
+      document.getElementById("phone-input").value = me.phone_number || "";
+      document.getElementById("email-readonly").value = me.email || "";
+    }
+
+    document.getElementById("personal-info-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch("/api/auth/profile", {
+          method: "PUT",
+          body: JSON.stringify({
+            full_name: document.getElementById("full-name-input").value.trim(),
+            phone_number: document.getElementById("phone-input").value.trim(),
+          }),
+        });
+        localStorage.setItem("g6_user", JSON.stringify(res.user));
+        document.getElementById("summary-name").textContent = res.user.full_name;
+        document.getElementById("summary-phone").textContent = res.user.phone_number || "-";
+        document.getElementById("avatar-initials").textContent = getInitials(res.user.full_name);
+        renderShell("profile", "Profile Settings", `<span class="text-[13px] text-medium-gray">Technician Portal / Profile</span>`);
+        alert("Cập nhật hồ sơ thành công!");
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  </script>
+</body>
+</html>
