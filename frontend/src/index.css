@@ -76,3 +76,16 @@
 .animate-float-soft {
   animation: floatSoft 5.5s ease-in-out infinite;
 }
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 36s linear infinite;
+}
