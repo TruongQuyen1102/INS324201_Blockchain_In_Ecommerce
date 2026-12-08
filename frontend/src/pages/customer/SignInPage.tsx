@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, ShieldCheck, Star } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Star } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 const TESTIMONIALS = [
@@ -64,23 +64,19 @@ export const SignInPage: React.FC = () => {
           }}
         />
 
-        <div className="relative z-10 w-full max-w-[540px] mx-auto h-full flex flex-col justify-between">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold mb-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA]" />
-              Web3 EdTech Platform
-            </div>
+        <div className="relative z-10 w-full h-full flex flex-col justify-between">
+          <div className="w-full text-left">
             <h1 className="text-3xl font-bold leading-tight mb-1.5">
               Welcome Back to Future Learning
             </h1>
-            <p className="text-xs xl:text-sm text-[#BDD3F5] leading-snug">
+            <p className="text-xs xl:text-sm text-[#BDD3F5] max-w-lg leading-snug">
               Pick up your courses, track verified on-chain certificates, and unlock new lessons with
               zero conversion fees.
             </p>
           </div>
 
           {/* Stacked Glass Testimonials */}
-          <div className="my-2 space-y-1.5 w-full">
+          <div className="my-2 space-y-1.5 w-full max-w-[540px] mx-auto">
             <div className="flex justify-end">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold shadow-md">
                 +15,000 Verified Students
@@ -113,7 +109,7 @@ export const SignInPage: React.FC = () => {
           </div>
 
           {/* Bottom Stats */}
-          <div className="grid grid-cols-3 gap-6 pt-3 border-t border-white/15 w-full text-center">
+          <div className="grid grid-cols-3 gap-6 pt-3 border-t border-white/15 w-full max-w-[540px] mx-auto text-center">
             <div>
               <p className="text-lg xl:text-xl font-bold leading-tight">15,000+</p>
               <p className="text-xs text-[#9AB8E6]">Learners</p>
