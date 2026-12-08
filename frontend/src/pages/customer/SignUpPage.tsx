@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, QrCode, User as UserIcon, Zap } from 'lucide-react';
+import {
+  Blocks,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  QrCode,
+  User as UserIcon,
+  Zap,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 export const SignUpPage: React.FC = () => {
@@ -40,31 +50,87 @@ export const SignUpPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Orbiting Web3 Showcase Graphic */}
+        {/* Orbiting Web3 Showcase Graphic with 3D Glass Instant Enrollment Card */}
         <div className="relative z-10 flex items-center justify-center my-4">
-          <div className="relative w-64 h-64 xl:w-72 xl:h-72 flex items-center justify-center">
-            <div className="absolute inset-0 rounded-full border border-dashed border-white/25" />
-            <div className="absolute inset-7 rounded-full border border-white/20 bg-white/5 backdrop-blur-xs" />
+          <div className="relative w-80 h-80 xl:w-[360px] xl:h-[360px] flex items-center justify-center">
+            {/* Soft radial blue glow behind center */}
+            <div
+              aria-hidden="true"
+              className="absolute w-52 h-52 rounded-full bg-[#38BDF8]/20 blur-3xl pointer-events-none"
+            />
 
-            <div className="absolute top-4 -left-2 px-3 py-1.5 rounded-xl bg-[#002761]/90 border border-white/20 shadow-xl text-xs font-semibold flex items-center gap-1.5">
+            {/* Slow-rotating outer dashed orbit ring with glowing orbital nodes */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full border border-dashed border-white/25 animate-spin-slow pointer-events-none"
+            >
+              <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[#38BDF8] shadow-[0_0_12px_#38BDF8]" />
+              <span className="absolute bottom-8 right-5 w-2.5 h-2.5 rounded-full bg-[#34D399] shadow-[0_0_10px_#34D399]" />
+              <span className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-2 h-2 rounded-full bg-[#FBBF24] shadow-[0_0_10px_#FBBF24]" />
+            </div>
+
+            {/* Inner subtle ring */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-8 rounded-full border border-white/15 bg-white/[0.03] pointer-events-none"
+            />
+
+            {/* 4 Floating Orbit Pills */}
+            <div
+              style={{ animationDelay: '0s' }}
+              className="animate-float-soft z-30 absolute top-4 -left-4 px-3.5 py-1.5 rounded-xl bg-[#002761]/95 border border-[#3B82F6]/40 shadow-xl text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md hover:border-[#60A5FA]"
+            >
               <span className="w-2 h-2 rounded-full bg-[#38BDF8]" />
               USDT / USDC
             </div>
-            <div className="absolute top-6 -right-4 px-3 py-1.5 rounded-xl bg-[#002761]/90 border border-white/20 shadow-xl text-xs font-semibold flex items-center gap-1.5">
+            <div
+              style={{ animationDelay: '1.2s' }}
+              className="animate-float-soft z-30 absolute top-7 -right-6 px-3.5 py-1.5 rounded-xl bg-[#002761]/95 border border-[#3B82F6]/40 shadow-xl text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md hover:border-[#60A5FA]"
+            >
               <Zap className="w-3.5 h-3.5 text-[#FBBF24]" />
               Instant On-Chain Unlock
             </div>
-            <div className="absolute bottom-6 -left-3 px-3 py-1.5 rounded-xl bg-[#002761]/90 border border-white/20 shadow-xl text-xs font-semibold flex items-center gap-1.5">
+            <div
+              style={{ animationDelay: '2.1s' }}
+              className="animate-float-soft z-30 absolute bottom-6 -left-5 px-3.5 py-1.5 rounded-xl bg-[#002761]/95 border border-[#3B82F6]/40 shadow-xl text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md hover:border-[#60A5FA]"
+            >
               <QrCode className="w-3.5 h-3.5 text-[#60A5FA]" />
               USDT &amp; VietQR Ready
             </div>
-            <div className="absolute bottom-4 right-0 px-3 py-1.5 rounded-xl bg-[#002761]/90 border border-white/20 shadow-xl text-xs font-semibold">
+            <div
+              style={{ animationDelay: '3s' }}
+              className="animate-float-soft z-30 absolute bottom-4 -right-2 px-3.5 py-1.5 rounded-xl bg-[#002761]/95 border border-[#3B82F6]/40 shadow-xl text-xs font-semibold backdrop-blur-md hover:border-[#60A5FA]"
+            >
               ERC-20 • BIP44
             </div>
 
-            <div className="text-center px-4">
-              <p className="text-xl xl:text-2xl font-bold">0% FX Fee</p>
-              <p className="text-[11px] text-[#BDD3F5] mt-1">USD-pegged Stablecoin Gateway</p>
+            {/* Center 3D Glassmorphic "Instant Enrollment" Card */}
+            <div className="relative z-20 w-56 xl:w-60 rounded-2xl bg-gradient-to-br from-[#0A4CB8]/90 via-[#04368A]/90 to-[#002159]/95 border border-white/25 backdrop-blur-xl p-4 shadow-[0_20px_45px_rgba(0,10,35,0.65)] -rotate-1 hover:rotate-0 hover:scale-[1.03] transition-all duration-300">
+              <div className="flex items-center justify-between mb-3">
+                <div className="w-9 h-9 rounded-xl bg-[#0056D2] border border-white/25 flex items-center justify-center shadow-md">
+                  <Blocks className="w-4.5 h-4.5 text-white" />
+                </div>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1B8057]/90 border border-[#34D399]/40 text-[10px] font-bold text-white">
+                  <CheckCircle2 className="w-3 h-3" />
+                  0% FX Fee
+                </span>
+              </div>
+
+              <p className="text-sm font-bold text-white leading-tight">Instant Enrollment</p>
+              <p className="text-[11px] text-[#BDD3F5] mt-0.5">
+                USD-Pegged Stablecoin Gateway
+              </p>
+
+              {/* Mini 2-block unlock progress bar */}
+              <div className="mt-3 pt-2.5 border-t border-white/15">
+                <div className="flex items-center justify-between text-[10px] font-semibold mb-1">
+                  <span className="text-[#93C5FD]">On-Chain Access</span>
+                  <span className="text-[#34D399]">2 Blocks Unlock</span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                  <div className="w-3/4 h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#34D399]" />
+                </div>
+              </div>
             </div>
           </div>
         </div>

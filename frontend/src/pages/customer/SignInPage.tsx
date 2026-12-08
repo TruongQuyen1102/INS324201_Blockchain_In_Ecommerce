@@ -7,27 +7,47 @@ const TESTIMONIALS = [
   {
     quote: '"Instant USDT checkout and zero conversion fees!"',
     author: 'Alex Tran • Web3 Dev',
-    offset: 'ml-0',
+    initials: 'AT',
+    avatarBg: 'from-[#38BDF8] to-[#0284C7]',
+    align: 'mr-auto',
+    zIndex: 'z-10',
+    delay: '0s',
   },
   {
     quote: '"Paid with USDT and unlocked my course instantly."',
     author: 'Linh Nguyen • Smart Contract Eng',
-    offset: 'ml-6',
+    initials: 'LN',
+    avatarBg: 'from-[#34D399] to-[#059669]',
+    align: 'ml-auto',
+    zIndex: 'z-20',
+    delay: '0.8s',
   },
   {
     quote: '"VietQR payment unlocked my Python track in seconds."',
     author: 'Minh Le • Data Analyst',
-    offset: 'ml-0',
+    initials: 'ML',
+    avatarBg: 'from-[#A78BFA] to-[#7C3AED]',
+    align: 'mr-auto',
+    zIndex: 'z-10',
+    delay: '1.6s',
   },
   {
     quote: '"Clean UI and hands-on AI projects worth every cent."',
     author: 'Sarah Chen • Product Designer',
-    offset: 'ml-6',
+    initials: 'SC',
+    avatarBg: 'from-[#FB923C] to-[#EA580C]',
+    align: 'ml-auto',
+    zIndex: 'z-20',
+    delay: '2.4s',
   },
   {
     quote: '"Verified certificates recruiters actually trust."',
     author: 'Elena Vo • Security Auditor',
-    offset: 'ml-0',
+    initials: 'EV',
+    avatarBg: 'from-[#F472B6] to-[#DB2777]',
+    align: 'mr-auto',
+    zIndex: 'z-10',
+    delay: '3.2s',
   },
 ];
 
@@ -75,33 +95,79 @@ export const SignInPage: React.FC = () => {
             </p>
           </div>
 
-          {/* Stacked Glass Testimonials */}
-          <div className="my-2 space-y-1.5 w-full max-w-[540px] mx-auto">
-            <div className="flex justify-end">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold shadow-md">
+          {/* Stacked Glass Testimonials — zig-zag overlapping cards matching design mockup */}
+          <div className="relative my-1.5 w-full max-w-[540px] mx-auto">
+            {/* Subtle decorative quote watermark & concentric rings */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute -top-5 -left-2 text-[96px] leading-none font-serif text-white/[0.08]"
+            >
+              &ldquo;
+            </span>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 rounded-full border border-white/[0.06]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full border border-white/[0.04]"
+            />
+
+            {/* Top Verified Students Pill with overlapping mini avatars */}
+            <div className="flex justify-end mb-1.5 relative z-30">
+              <span className="inline-flex items-center gap-2 pl-2 pr-3.5 py-1 rounded-full bg-[#0A3B8C]/95 border border-[#3B82F6]/35 text-[11px] font-semibold shadow-lg backdrop-blur-md">
+                <span className="flex -space-x-1.5">
+                  <span className="w-4.5 h-4.5 rounded-full bg-gradient-to-br from-[#38BDF8] to-[#0284C7] ring-1 ring-[#002761] text-[8px] font-bold flex items-center justify-center">
+                    A
+                  </span>
+                  <span className="w-4.5 h-4.5 rounded-full bg-gradient-to-br from-[#34D399] to-[#059669] ring-1 ring-[#002761] text-[8px] font-bold flex items-center justify-center">
+                    L
+                  </span>
+                  <span className="w-4.5 h-4.5 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] ring-1 ring-[#002761] text-[8px] font-bold flex items-center justify-center">
+                    M
+                  </span>
+                </span>
                 +15,000 Verified Students
               </span>
             </div>
 
-            {TESTIMONIALS.map((t, i) => (
-              <div
-                key={i}
-                className={`${t.offset} rounded-xl bg-[#003E9C]/45 border border-white/15 backdrop-blur-md px-4 py-2 shadow-md`}
-              >
-                <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col">
+              {TESTIMONIALS.map((t, i) => (
+                <div
+                  key={i}
+                  style={{ animationDelay: t.delay }}
+                  className={`relative w-[76%] ${t.align} ${t.zIndex} ${
+                    i > 0 ? '-mt-2.5' : ''
+                  } animate-float-soft rounded-2xl bg-gradient-to-br from-[#0642A3]/80 to-[#002E7A]/90 border border-[#3B82F6]/30 backdrop-blur-md px-4 py-2 shadow-[0_10px_28px_rgba(0,10,35,0.5)] transition-all duration-300 hover:z-40 hover:-translate-y-1 hover:scale-[1.02] hover:border-[#60A5FA]/75 hover:from-[#0B55CC]/95 hover:to-[#003B99]/95 hover:shadow-[0_16px_34px_rgba(0,86,210,0.45)] cursor-default`}
+                >
+                  {/* Line 1: 5 stars */}
                   <div className="flex items-center gap-0.5 text-[#FBBF24]">
                     {Array.from({ length: 5 }).map((_, idx) => (
                       <Star key={idx} className="w-3 h-3 fill-current" />
                     ))}
                   </div>
-                  <span className="text-[11px] text-[#BDD3F5] truncate">{t.author}</span>
+                  {/* Line 2: Quote */}
+                  <p className="text-[12.5px] text-white font-semibold mt-1 leading-snug">
+                    {t.quote}
+                  </p>
+                  {/* Line 3: Avatar + Author */}
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <span
+                      className={`w-5 h-5 rounded-full bg-gradient-to-br ${t.avatarBg} text-white text-[9px] font-bold flex items-center justify-center shrink-0 ring-1 ring-white/30`}
+                    >
+                      {t.initials}
+                    </span>
+                    <span className="text-[11px] font-medium text-[#DBEAFE] truncate">
+                      {t.author}
+                    </span>
+                  </div>
                 </div>
-                <p className="text-[13px] text-white/95 font-medium mt-0.5 leading-snug">{t.quote}</p>
-              </div>
-            ))}
+              ))}
+            </div>
 
-            <div className="flex justify-end">
-              <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold">
+            {/* Bottom Top Rated Pill */}
+            <div className="flex justify-end mt-1.5 relative z-30">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/95 border border-[#3B82F6]/35 text-[11px] font-semibold shadow-lg backdrop-blur-md">
                 <Star className="w-3 h-3 fill-[#FBBF24] text-[#FBBF24]" />
                 4.9/5 Top Rated
               </span>
