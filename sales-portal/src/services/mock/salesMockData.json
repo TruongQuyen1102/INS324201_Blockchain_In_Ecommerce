@@ -1,0 +1,316 @@
+{
+  "_meta": {
+    "synthetic": true,
+    "note": "Mock only; no credentials, wallet addresses or live transactions. USD amounts are strings; dates fixed for reproducible tests."
+  },
+  "profile": {
+    "userId": 900,
+    "fullName": "Demo Sales",
+    "email": "sales@example.test",
+    "role": "Sales",
+    "avatarUrl": null
+  },
+  "courses": [
+    {
+      "courseId": 1,
+      "courseCode": "DEMO-001",
+      "categoryId": 1,
+      "title": "Blockchain Fundamentals",
+      "description": "Synthetic course description",
+      "syllabus": "Module 1: Introduction",
+      "instructorName": "Demo Instructor",
+      "difficultyLevel": "Beginner",
+      "priceUsd": "49.00",
+      "priceStablecoin": "49.00",
+      "thumbnailUrl": null,
+      "visibilityStatus": "Published"
+    },
+    {
+      "courseId": 2,
+      "courseCode": "DEMO-002",
+      "categoryId": 1,
+      "title": "Web Development",
+      "description": "Synthetic course description",
+      "syllabus": "Module 1: Introduction",
+      "instructorName": "Demo Instructor",
+      "difficultyLevel": "Beginner",
+      "priceUsd": "79.00",
+      "priceStablecoin": "79.00",
+      "thumbnailUrl": null,
+      "visibilityStatus": "Hidden"
+    },
+    {
+      "courseId": 3,
+      "courseCode": "DEMO-003",
+      "categoryId": 1,
+      "title": "Data Analytics",
+      "description": "Synthetic course description",
+      "syllabus": "Module 1: Introduction",
+      "instructorName": "Demo Instructor",
+      "difficultyLevel": "Beginner",
+      "priceUsd": "59.00",
+      "priceStablecoin": "59.00",
+      "thumbnailUrl": null,
+      "visibilityStatus": "Draft"
+    }
+  ],
+  "orders": [
+    {
+      "orderId": 1,
+      "orderCode": "DEMO-ORD-001",
+      "customer": {
+        "userId": 101,
+        "fullName": "Demo Customer 1",
+        "email": "customer1@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "STABLECOIN_ERC20",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Pending Payment",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": "2026-12-04T10:15:00Z",
+      "paidAt": null,
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": null
+    },
+    {
+      "orderId": 2,
+      "orderCode": "DEMO-ORD-002",
+      "customer": {
+        "userId": 102,
+        "fullName": "Demo Customer 2",
+        "email": "customer2@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "STABLECOIN_ERC20",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Confirming",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": "2026-12-04T10:15:00Z",
+      "paidAt": null,
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": null
+    },
+    {
+      "orderId": 3,
+      "orderCode": "DEMO-ORD-003",
+      "customer": {
+        "userId": 103,
+        "fullName": "Demo Customer 3",
+        "email": "customer3@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "STABLECOIN_ERC20",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Paid",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": "2026-12-04T10:15:00Z",
+      "paidAt": "2026-12-04T10:10:00Z",
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": null
+    },
+    {
+      "orderId": 4,
+      "orderCode": "DEMO-ORD-004",
+      "customer": {
+        "userId": 104,
+        "fullName": "Demo Customer 4",
+        "email": "customer4@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "STABLECOIN_ERC20",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Expired",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": "2026-12-04T10:15:00Z",
+      "paidAt": null,
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": null
+    },
+    {
+      "orderId": 5,
+      "orderCode": "DEMO-ORD-005",
+      "customer": {
+        "userId": 105,
+        "fullName": "Demo Customer 5",
+        "email": "customer5@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "STABLECOIN_ERC20",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Cancelled",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": "2026-12-04T10:15:00Z",
+      "paidAt": null,
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": null
+    },
+    {
+      "orderId": 6,
+      "orderCode": "DEMO-ORD-006",
+      "customer": {
+        "userId": 106,
+        "fullName": "Demo Customer 6",
+        "email": "customer6@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "STABLECOIN_ERC20",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Payment Exception",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": "2026-12-04T10:15:00Z",
+      "paidAt": null,
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": {
+        "code": "UNDERPAYMENT",
+        "message": "Demo payment below expected amount"
+      }
+    },
+    {
+      "orderId": 7,
+      "orderCode": "DEMO-ORD-007",
+      "customer": {
+        "userId": 107,
+        "fullName": "Demo Customer 7",
+        "email": "customer7@example.test"
+      },
+      "items": [
+        {
+          "courseId": 1,
+          "title": "Blockchain Fundamentals",
+          "unitPriceUsd": "49.00"
+        }
+      ],
+      "paymentChannel": "VIETQR",
+      "totalAmountUsd": "49.00",
+      "discountAmount": "0.00",
+      "finalAmount": "49.00",
+      "orderStatus": "Paid",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "expiresAt": null,
+      "paidAt": "2026-12-04T10:10:00Z",
+      "regeneratedFromOrderId": null,
+      "exceptionSummary": null
+    }
+  ],
+  "notifications": [
+    {
+      "notificationId": 1,
+      "title": "Order exception",
+      "content": "Demo order requires review.",
+      "type": "Payment",
+      "isRead": false,
+      "createdAt": "2026-12-04T10:00:00Z"
+    },
+    {
+      "notificationId": 2,
+      "title": "Order update",
+      "content": "Demo order paid.",
+      "type": "Order",
+      "isRead": true,
+      "createdAt": "2026-12-04T10:00:00Z"
+    }
+  ],
+  "technicians": [
+    {
+      "userId": 901,
+      "fullName": "Demo Technician"
+    }
+  ],
+  "conversations": [
+    {
+      "conversationId": 1,
+      "conversationType": "Customer_Support",
+      "status": "Open",
+      "participants": [
+        {
+          "userId": 101,
+          "fullName": "Demo Customer"
+        },
+        {
+          "userId": 900,
+          "fullName": "Demo Sales"
+        }
+      ]
+    },
+    {
+      "conversationId": 2,
+      "conversationType": "Internal",
+      "status": "Open",
+      "participants": [
+        {
+          "userId": 900,
+          "fullName": "Demo Sales"
+        },
+        {
+          "userId": 901,
+          "fullName": "Demo Technician"
+        }
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "messageId": 1,
+      "conversationId": 1,
+      "senderId": 101,
+      "content": "Can you help with my course order?",
+      "sentAt": "2026-12-04T10:00:00Z"
+    },
+    {
+      "messageId": 2,
+      "conversationId": 2,
+      "senderId": 901,
+      "content": "Please share the order reference.",
+      "sentAt": "2026-12-04T10:00:00Z"
+    }
+  ]
+}
