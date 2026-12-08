@@ -1,6 +1,38 @@
 const path = require('path');
 const { spawn } = require('child_process');
+const { Wallet, parseEther } = require('ethers');
+const { pool } = require('../config/db');
 const { getNetworkConfig, getProvider } = require('../config/blockchain');
+
+// Hardhat Local default Account #0 key (publicly known deterministic dev key only)
+const HARDHAT_DEV_FUNDER_KEY =
+  '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+
+async function ensureTreasuryGasOnHardhat(provider) {
+  try {
+    const [rows] = await pool.query(
+      'SELECT treasury_address FROM treasury_configs ORDER BY config_id DESC LIMIT 1'
+    );
+    const treasuryAddress =
+      rows[0]?.treasury_address ||
+      process.env.TREASURY_ADDRESS ||
+      '0x86E0788724Ba9a28787f695cab68d8137DA427DD';
+    if (!treasuryAddress) return;
+
+    const bal = await provider.getBalance(treasuryAddress);
+    if (bal < parseEther('0.2')) {
+      const funder = new Wallet(HARDHAT_DEV_FUNDER_KEY, provider);
+      const tx = await funder.sendTransaction({
+        to: treasuryAddress,
+        value: parseEther('1.0'),
+      });
+      await tx.wait(1);
+      console.log('[Hardhat] Topped up 1.0 ETH gas to active Treasury:', treasuryAddress);
+    }
+  } catch (err) {
+    console.warn('[Hardhat] Could not top up Treasury ETH:', err.message);
+  }
+}
 
 let hardhatChild = null;
 
@@ -94,6 +126,7 @@ async function ensureHardhatLocalRunning() {
     } else {
       console.log('[Hardhat] MockUSDC already deployed at', netCfg.tokens.USDC);
     }
+    await ensureTreasuryGasOnHardhat(provider);
   } catch (err) {
     console.warn('[Hardhat] Could not verify MockUSDC deployment:', err.message);
   }

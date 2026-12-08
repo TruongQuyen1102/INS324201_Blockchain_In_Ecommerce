@@ -16,6 +16,7 @@ export const OrderHistoryPage: React.FC = () => {
     currentUser,
     courses,
     userOrders,
+    getRefundsForOrder,
     cancelOrder,
     regenerateOrder,
   } = useApp();
@@ -145,6 +146,7 @@ export const OrderHistoryPage: React.FC = () => {
             const latestTx = order.transactions?.[0];
             const confirmations = latestTx?.confirmations ?? 0;
             const isException = order.order_status === 'Payment Exception';
+            const latestRefund = getRefundsForOrder(order.order_id)[0] ?? null;
             const courseList = order.items
               .map((i) => courses.find((c) => c.course_id === i.course_id))
               .filter((c): c is NonNullable<typeof c> => Boolean(c));
@@ -183,16 +185,35 @@ export const OrderHistoryPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <OrderStatusBadge
-                    status={order.order_status}
-                    confirmations={confirmations}
-                    exceptionReason={latestTx?.exception_reason}
-                    remainingLabel={
-                      order.order_status === 'Pending Payment' && remainingMins > 0
-                        ? `${remainingMins}m left`
-                        : undefined
-                    }
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <OrderStatusBadge
+                      status={order.order_status}
+                      confirmations={confirmations}
+                      exceptionReason={latestTx?.exception_reason}
+                      remainingLabel={
+                        order.order_status === 'Pending Payment' && remainingMins > 0
+                          ? `${remainingMins}m left`
+                          : undefined
+                      }
+                    />
+                    {latestRefund && (
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+                          latestRefund.refund_status === 'Refunded'
+                            ? 'bg-[#E6F6EF] text-[#1B8057]'
+                            : latestRefund.refund_status === 'Approved'
+                            ? 'bg-[#E3EEFF] text-[#0056D2]'
+                            : latestRefund.refund_status === 'Rejected'
+                            ? 'bg-[#FDECEC] text-[#D32F2F]'
+                            : 'bg-[#FFF4E5] text-[#B45309]'
+                        }`}
+                      >
+                        {latestRefund.refund_status === 'Refunded'
+                          ? 'Refunded'
+                          : `Refund: ${latestRefund.refund_status.replace('_', ' ')}`}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Bottom Content & Action Row */}

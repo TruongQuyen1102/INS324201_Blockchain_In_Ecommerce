@@ -60,6 +60,10 @@ export const OrderDetailPage: React.FC = () => {
   const confirmations = latestTx?.confirmations ?? 0;
   const method = paymentMethods.find((m) => m.payment_method_id === order.payment_method_id);
   const existingRefunds = getRefundsForOrder(order.order_id);
+  const latestRefund = existingRefunds[0] ?? null;
+  const hasActiveOrCompletedRefund = Boolean(
+    latestRefund && latestRefund.refund_status !== 'Rejected'
+  );
 
   const createdStr = new Date(order.created_at).toLocaleString('en-US', {
     month: 'short',
@@ -165,6 +169,28 @@ export const OrderDetailPage: React.FC = () => {
               confirmations={confirmations}
               exceptionReason={latestTx?.exception_reason}
             />
+            {latestRefund && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                  latestRefund.refund_status === 'Refunded'
+                    ? 'bg-[#E6F6EF] border-[#B2E3CE] text-[#1B8057]'
+                    : latestRefund.refund_status === 'Approved'
+                    ? 'bg-[#E3EEFF] border-[#BDD7FF] text-[#0056D2]'
+                    : latestRefund.refund_status === 'Rejected'
+                    ? 'bg-[#FDECEC] border-[#F8C2C2] text-[#D32F2F]'
+                    : 'bg-[#FFF4E5] border-[#FCD9A8] text-[#B45309]'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {latestRefund.refund_status === 'Refunded'
+                  ? 'Refunded'
+                  : latestRefund.refund_status === 'Approved'
+                  ? 'Refund Approved (Payout Queued)'
+                  : latestRefund.refund_status === 'Rejected'
+                  ? 'Refund Declined'
+                  : `Refund ${latestRefund.refund_status.replace('_', ' ')}`}
+              </span>
+            )}
           </div>
           <p className="text-sm text-[#48546E] mt-1.5">
             Placed on {createdStr}
@@ -173,7 +199,7 @@ export const OrderDetailPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {order.order_status === 'Paid' && (
+          {order.order_status === 'Paid' && !hasActiveOrCompletedRefund && (
             <button
               type="button"
               onClick={() => setRefundModalOpen(true)}
@@ -214,6 +240,58 @@ export const OrderDetailPage: React.FC = () => {
       <div className="mt-7 grid lg:grid-cols-12 gap-8 items-start">
         {/* Left Details */}
         <div className="lg:col-span-8 space-y-6">
+          {/* Active Refund Status Banner */}
+          {latestRefund && (
+            <div
+              className={`rounded-2xl border p-5 flex items-start gap-3 ${
+                latestRefund.refund_status === 'Refunded'
+                  ? 'bg-[#E6F6EF] border-[#B2E3CE]'
+                  : latestRefund.refund_status === 'Approved'
+                  ? 'bg-[#E3EEFF] border-[#BDD7FF]'
+                  : latestRefund.refund_status === 'Rejected'
+                  ? 'bg-[#FDECEC] border-[#F8C2C2]'
+                  : 'bg-[#FFF8EB] border-[#FCD9A8]'
+              }`}
+            >
+              <RotateCcw
+                className={`w-5 h-5 shrink-0 mt-0.5 ${
+                  latestRefund.refund_status === 'Refunded'
+                    ? 'text-[#1B8057]'
+                    : latestRefund.refund_status === 'Approved'
+                    ? 'text-[#0056D2]'
+                    : latestRefund.refund_status === 'Rejected'
+                    ? 'text-[#D32F2F]'
+                    : 'text-[#D97706]'
+                }`}
+              />
+              <div className="space-y-1 text-sm">
+                <p className="font-bold text-[#002761]">
+                  {latestRefund.refund_status === 'Refunded'
+                    ? `Refund Completed — $${latestRefund.refund_amount.toFixed(2)}`
+                    : latestRefund.refund_status === 'Approved'
+                    ? `Refund Approved — Payout in Progress ($${latestRefund.refund_amount.toFixed(2)})`
+                    : latestRefund.refund_status === 'Rejected'
+                    ? 'Refund Request Declined'
+                    : `Refund Request ${latestRefund.refund_status.replace('_', ' ')} — $${latestRefund.refund_amount.toFixed(2)}`}
+                </p>
+                <p className="text-xs text-[#48546E]">
+                  {latestRefund.refund_status === 'Refunded'
+                    ? `Funds have been sent to ${latestRefund.destination_address}. Course access for this order has been revoked.`
+                    : latestRefund.refund_status === 'Approved'
+                    ? `Approved by Sales. Our Technician team is processing the transfer to ${latestRefund.destination_address}.`
+                    : latestRefund.refund_status === 'Rejected'
+                    ? latestRefund.admin_note || 'Your refund request did not meet refund policy criteria.'
+                    : `Destination: ${latestRefund.destination_address} • Awaiting review by our Sales team.`}
+                </p>
+                {latestRefund.refund_tx_hash && (
+                  <p className="text-xs font-mono font-bold text-[#1B8057] pt-1 break-all">
+                    Refund TxHash: {latestRefund.refund_tx_hash}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Payment Exception Callout */}
           {order.order_status === 'Payment Exception' && latestTx && (
             <div className="rounded-2xl bg-[#FDECEC] border border-[#F8C2C2] p-5 flex items-start gap-3">

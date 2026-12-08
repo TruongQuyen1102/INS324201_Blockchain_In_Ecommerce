@@ -72,6 +72,7 @@ export interface SalesOrder {
   confirmations?: number;
   exception_reason?: ExceptionReason;
   received_amount?: number;
+  sender_address?: string | null;
   regenerated_from_order_code?: string | null;
   regenerated_into_order_code?: string | null;
   created_at: string;
@@ -80,8 +81,10 @@ export interface SalesOrder {
   refund_request?: {
     refund_id: number;
     amount: number;
+    destination_address?: string | null;
     reason: string;
     status: RefundStatus;
+    refund_tx_hash?: string | null;
     staff_note: string;
   } | null;
 }

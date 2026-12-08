@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -9,7 +9,10 @@ import {
   ClockAlert,
   MessageSquare,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
+  X,
+  XCircle,
 } from 'lucide-react';
 import { useSales } from '../../context/SalesContext';
 import { CourseThumbnail } from '../../components/common/CourseThumbnail';
@@ -31,11 +34,23 @@ export const SalesOrderDetailPage: React.FC = () => {
     getOrderByCode,
     courses,
     regenerateOrder,
+    reviewRefund,
+    initiateExceptionRefund,
     openConversationForCustomer,
     escalateOrderToTech,
   } = useSales();
 
   const order = orderCode ? getOrderByCode(orderCode) : undefined;
+  const [reviewNote, setReviewNote] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+
+  // Exception Refund Modal State
+  const [excRefundOpen, setExcRefundOpen] = useState(false);
+  const [excAmount, setExcAmount] = useState('');
+  const [excDest, setExcDest] = useState('');
+  const [excReason, setExcReason] = useState('');
+  const [excNote, setExcNote] = useState('');
+  const [excBusy, setExcBusy] = useState(false);
 
   if (!order) {
     return (
@@ -89,6 +104,41 @@ export const SalesOrderDetailPage: React.FC = () => {
     if (created) {
       navigate(`/sales/orders/${created.order_code}`);
     }
+  };
+
+  const openExceptionRefundModal = () => {
+    const defaultAmt =
+      order.exception_reason === 'OVERPAYMENT' && order.received_amount
+        ? Math.max(0, order.received_amount - order.final_amount)
+        : order.received_amount || order.final_amount;
+    setExcAmount(defaultAmt.toFixed(2));
+    setExcDest(order.sender_address || '');
+    setExcReason(
+      `Payment exception (${order.exception_reason || 'REVIEW'}) — return received funds to sender wallet`
+    );
+    setExcNote('Verified on-chain receipt by Sales. Queued for Technician payout.');
+    setExcRefundOpen(true);
+  };
+
+  const handleSubmitExceptionRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExcBusy(true);
+    const ok = await initiateExceptionRefund(order.order_code, {
+      refund_amount: Number(excAmount),
+      destination_address: excDest.trim(),
+      reason: excReason.trim(),
+      staff_note: excNote.trim(),
+    });
+    setExcBusy(false);
+    if (ok) setExcRefundOpen(false);
+  };
+
+  const handleReviewRefund = async (status: 'Approved' | 'Rejected') => {
+    if (!order.refund_request) return;
+    setReviewBusy(true);
+    await reviewRefund(order.refund_request.refund_id, status, reviewNote);
+    setReviewBusy(false);
+    setReviewNote('');
   };
 
   const tokenUnit = order.token_symbol ?? 'USDC';
@@ -244,6 +294,16 @@ export const SalesOrderDetailPage: React.FC = () => {
                 <RefreshCw className="w-3.5 h-3.5" />
                 Regenerate Order
               </button>
+              {!order.refund_request && (
+                <button
+                  type="button"
+                  onClick={openExceptionRefundModal}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1B8057] hover:bg-[#156946] text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Initiate Exception Refund
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -521,10 +581,66 @@ export const SalesOrderDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[#EEF2F7]">
-                <p className="text-xs text-[#64748B]">Staff Note</p>
-                <p className="text-sm text-[#334155] mt-0.5">{order.refund_request.staff_note}</p>
+              <div className="pt-2 border-t border-[#EEF2F7] space-y-2">
+                {order.refund_request.destination_address && (
+                  <div>
+                    <p className="text-xs text-[#64748B]">Refund Destination Wallet / Bank</p>
+                    <code className="text-xs font-mono font-bold text-[#002761] break-all">
+                      {order.refund_request.destination_address}
+                    </code>
+                  </div>
+                )}
+                {order.refund_request.refund_tx_hash && (
+                  <div>
+                    <p className="text-xs text-[#64748B]">Refund Payout Tx Hash / Reference</p>
+                    <code className="text-xs font-mono font-bold text-[#1B8057] break-all">
+                      {order.refund_request.refund_tx_hash}
+                    </code>
+                  </div>
+                )}
+                <div>
+                  <p className="text-xs text-[#64748B]">Staff Note</p>
+                  <p className="text-sm text-[#334155] mt-0.5">{order.refund_request.staff_note}</p>
+                </div>
               </div>
+
+              {(order.refund_request.status === 'Pending' ||
+                order.refund_request.status === 'Under_Review') && (
+                <div className="pt-4 border-t border-[#DAE1ED] space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#002761] mb-1">
+                      Sales Review Note (sent to Customer &amp; Technician)
+                    </label>
+                    <input
+                      type="text"
+                      value={reviewNote}
+                      onChange={(e) => setReviewNote(e.target.value)}
+                      placeholder="e.g. Verified eligibility & enrollment progress. Approved for Technician payout."
+                      className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] text-sm focus:outline-none focus:border-[#0056D2]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={reviewBusy}
+                      onClick={() => void handleReviewRefund('Approved')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1B8057] hover:bg-[#156946] disabled:opacity-60 text-white text-xs font-bold shadow-xs cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Approve Refund (Send to Tech)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewBusy}
+                      onClick={() => void handleReviewRefund('Rejected')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#F8C2C2] bg-[#FFF5F5] hover:bg-[#FDECEC] disabled:opacity-60 text-[#D32F2F] text-xs font-bold cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Reject Request
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
         </div>
@@ -644,6 +760,104 @@ export const SalesOrderDetailPage: React.FC = () => {
           </div>
         </aside>
       </div>
+
+      {/* Initiate Exception Refund Modal */}
+      {excRefundOpen && (
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitExceptionRefund}
+            className="bg-white rounded-2xl border border-[#DAE1ED] max-w-lg w-full p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#EEF2F7] pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#002761]">Initiate Exception Refund</h3>
+                <p className="text-xs text-[#64748B]">
+                  Order #{order.order_code} • Approves &amp; queues payout for Technician
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExcRefundOpen(false)}
+                className="p-1 text-[#64748B] hover:text-[#002761] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-[#002761] mb-1">
+                  Refund Amount (USD / {tokenUnit})
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={excAmount}
+                  onChange={(e) => setExcAmount(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] text-sm font-bold text-[#002761] focus:outline-none focus:border-[#0056D2]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#002761] mb-1">
+                  Customer Sender Wallet (`from_address`)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={excDest}
+                  onChange={(e) => setExcDest(e.target.value)}
+                  placeholder="0x..."
+                  className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] font-mono text-xs focus:outline-none focus:border-[#0056D2]"
+                />
+                <p className="text-[11px] text-[#64748B] mt-1">
+                  Must match the source address that transferred the funds (`from_address`).
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#002761] mb-1">Reason</label>
+                <input
+                  type="text"
+                  required
+                  value={excReason}
+                  onChange={(e) => setExcReason(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] text-sm focus:outline-none focus:border-[#0056D2]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#002761] mb-1">Staff Note</label>
+                <input
+                  type="text"
+                  value={excNote}
+                  onChange={(e) => setExcNote(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] text-sm focus:outline-none focus:border-[#0056D2]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setExcRefundOpen(false)}
+                className="px-4 py-2 rounded-lg border border-[#DAE1ED] text-xs font-bold text-[#48546E] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={excBusy}
+                className="px-5 py-2 rounded-lg bg-[#1B8057] hover:bg-[#156946] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              >
+                {excBusy ? 'Submitting...' : 'Approve & Queue for Technician'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

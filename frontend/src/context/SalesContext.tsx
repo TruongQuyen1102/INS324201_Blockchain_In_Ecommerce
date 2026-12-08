@@ -141,6 +141,20 @@ interface SalesContextValue {
   orders: SalesOrder[];
   getOrderByCode: (orderCode: string) => SalesOrder | undefined;
   regenerateOrder: (orderCode: string) => Promise<SalesOrder | null>;
+  reviewRefund: (
+    refundId: number,
+    status: 'Under_Review' | 'Approved' | 'Rejected',
+    staffNote: string
+  ) => Promise<boolean>;
+  initiateExceptionRefund: (
+    orderCode: string,
+    payload: {
+      refund_amount: number;
+      destination_address: string;
+      reason: string;
+      staff_note: string;
+    }
+  ) => Promise<boolean>;
   exportOrdersCsv: (
     ordersToExport?: SalesOrder[],
     filters?: { q?: string; status?: string; method?: string }
@@ -271,17 +285,19 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  // Lightweight real-time sync for Chat & Notifications (every 3s + on tab focus)
+  // Lightweight real-time sync for Orders, Chat & Notifications (every 3s + on tab focus)
   const syncSalesRealtime = useCallback(async () => {
     const token = getStaffToken();
     if (!token) return;
     try {
-      const [convsRes, notisRes] = await Promise.all([
+      const [ordersRes, convsRes, notisRes] = await Promise.all([
+        salesApiRequest<{ orders: SalesOrder[] }>('/sales/orders'),
         salesApiRequest<{ conversations: SalesConversation[] }>('/sales/conversations'),
         salesApiRequest<{ notifications: SalesNotification[] }>('/sales/notifications'),
       ]);
       setState((prev) => ({
         ...prev,
+        orders: ordersRes.orders,
         conversations: applyReadMemory(convsRes.conversations),
         notifications: notisRes.notifications,
       }));
@@ -403,7 +419,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           body: updates,
         });
         setState((prev) => ({ ...prev, staffUser: mapApiStaffUser(res.user) }));
-        showToast('Sales profile updated in database.', 'success');
+        showToast('Sales profile updated successfully.', 'success');
         return;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Failed to update profile.', 'error');
@@ -473,7 +489,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           body: payload,
         });
         setState((prev) => ({ ...prev, courses: [res.course, ...prev.courses] }));
-        showToast(`Course ${res.course.course_code} saved to database!`, 'success');
+        showToast(`Course ${res.course.course_code} created successfully!`, 'success');
         return res.course;
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Failed to create course.', 'error');
@@ -651,6 +667,91 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     showToast(`Regenerated new order #${newCode} for ${oldOrder.customer_name}.`, 'success');
     return newOrder;
+  };
+
+  const reviewRefund: SalesContextValue['reviewRefund'] = async (
+    refundId,
+    status,
+    staffNote
+  ) => {
+    if (getStaffToken()) {
+      try {
+        const res = await salesApiRequest<{ order: SalesOrder; message: string }>(
+          `/sales/orders/refunds/${refundId}/review`,
+          {
+            method: 'PATCH',
+            body: { status, staff_note: staffNote },
+          }
+        );
+        setState((prev) => ({
+          ...prev,
+          orders: prev.orders.map((o) =>
+            o.order_code === res.order.order_code ? res.order : o
+          ),
+        }));
+        showToast(
+          status === 'Approved'
+            ? 'Refund approved & queued for Technician payout!'
+            : `Refund marked as ${status}.`,
+          'success'
+        );
+        return true;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to review refund.', 'error');
+        return false;
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.refund_request?.refund_id === refundId
+          ? {
+              ...o,
+              refund_request: {
+                ...o.refund_request,
+                status,
+                staff_note: staffNote || `Marked ${status} by Sales.`,
+              },
+            }
+          : o
+      ),
+    }));
+    showToast(`Refund marked as ${status}.`, 'success');
+    return true;
+  };
+
+  const initiateExceptionRefund: SalesContextValue['initiateExceptionRefund'] = async (
+    orderCode,
+    payload
+  ) => {
+    if (getStaffToken()) {
+      try {
+        const res = await salesApiRequest<{ order: SalesOrder }>(
+          `/sales/orders/${encodeURIComponent(orderCode)}/refund`,
+          {
+            method: 'POST',
+            body: payload,
+          }
+        );
+        setState((prev) => ({
+          ...prev,
+          orders: prev.orders.map((o) =>
+            o.order_code === res.order.order_code ? res.order : o
+          ),
+        }));
+        showToast('Exception refund approved & queued for Technician payout!', 'success');
+        return true;
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to initiate exception refund.',
+          'error'
+        );
+        return false;
+      }
+    }
+    showToast('Please sign in with live backend to initiate exception refunds.', 'error');
+    return false;
   };
 
   // FR_S_014: Export CSV (uses real backend stream when signed in, client CSV fallback offline)
@@ -1072,6 +1173,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         orders: state.orders,
         getOrderByCode,
         regenerateOrder,
+        reviewRefund,
+        initiateExceptionRefund,
         exportOrdersCsv,
         technicians: state.technicians,
         conversations: state.conversations,

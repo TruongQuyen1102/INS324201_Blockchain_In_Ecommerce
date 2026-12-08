@@ -52,7 +52,7 @@ async function hydrateSalesOrders(orderRows) {
   let txRows = [];
   if (walletIds.length > 0) {
     const [txs] = await pool.query(
-      `SELECT wallet_id, amount_received, confirmations, tx_status, exception_reason
+      `SELECT wallet_id, from_address, amount_received, confirmations, tx_status, exception_reason
        FROM onchain_transactions
        WHERE wallet_id IN (?)
        ORDER BY detected_at DESC, tx_id DESC`,
@@ -67,7 +67,7 @@ async function hydrateSalesOrders(orderRows) {
   );
 
   const [refundRows] = await pool.query(
-    `SELECT refund_id, order_id, refund_amount, reason, refund_status, admin_note
+    `SELECT refund_id, order_id, refund_amount, destination_address, reason, refund_status, refund_tx_hash, admin_note
      FROM refund_requests
      WHERE order_id IN (?)
      ORDER BY created_at DESC, refund_id DESC`,
@@ -145,6 +145,7 @@ async function hydrateSalesOrders(orderRows) {
       confirmations: latestTx ? Number(latestTx.confirmations || 0) : undefined,
       exception_reason: latestTx ? latestTx.exception_reason || null : null,
       received_amount: latestTx ? Number(latestTx.amount_received || 0) : undefined,
+      sender_address: latestTx ? latestTx.from_address || null : null,
       regenerated_from_order_code: o.regenerated_from_order_id
         ? codeById[o.regenerated_from_order_id] || null
         : null,
@@ -157,8 +158,10 @@ async function hydrateSalesOrders(orderRows) {
         ? {
             refund_id: refund.refund_id,
             amount: Number(refund.refund_amount),
+            destination_address: refund.destination_address || null,
             reason: refund.reason,
             status: refund.refund_status,
+            refund_tx_hash: refund.refund_tx_hash || null,
             staff_note: refund.admin_note || 'Pending initial review by Sales',
           }
         : null,
@@ -428,6 +431,195 @@ router.post('/:orderCode/regenerate', async (req, res) => {
     return res.status(500).json({ message: 'Failed to regenerate order.' });
   } finally {
     conn.release();
+  }
+});
+
+// POST /api/sales/orders/:orderCode/refund — Sales initiates & approves an Exception Refund
+router.post('/:orderCode/refund', async (req, res) => {
+  try {
+    const [orderRows] = await pool.query(
+      `${ORDER_BASE_SQL} WHERE UPPER(o.order_code) = UPPER(?) LIMIT 1`,
+      [req.params.orderCode]
+    );
+    if (orderRows.length === 0) {
+      return res.status(404).json({ message: 'Order not found.' });
+    }
+    const [order] = await hydrateSalesOrders(orderRows);
+
+    const {
+      refund_amount,
+      destination_address,
+      reason = 'Payment exception refund initiated by Sales',
+      staff_note = 'Verified on-chain receipt and approved by Sales for Technician payout',
+    } = req.body || {};
+
+    const computedDefaultAmount =
+      order.exception_reason === 'OVERPAYMENT' && order.received_amount
+        ? Math.max(0, Number((order.received_amount - order.final_amount).toFixed(2)))
+        : order.received_amount || order.final_amount;
+
+    const finalRefundAmount =
+      refund_amount !== undefined && !Number.isNaN(Number(refund_amount))
+        ? Number(refund_amount)
+        : computedDefaultAmount;
+
+    const cleanDest = (destination_address || order.sender_address || '').trim();
+    if (!cleanDest) {
+      return res.status(400).json({
+        message: 'Destination wallet address or bank account is required for refund payout.',
+      });
+    }
+    if (finalRefundAmount <= 0) {
+      return res.status(400).json({ message: 'Refund amount must be greater than 0.' });
+    }
+
+    const [ins] = await pool.query(
+      `INSERT INTO refund_requests
+        (order_id, user_id, reason, refund_amount, destination_address, refund_status, reviewed_by, admin_note)
+       VALUES (?, ?, ?, ?, ?, 'Approved', ?, ?)`,
+      [
+        order.order_id,
+        order.customer_id,
+        reason.trim(),
+        finalRefundAmount,
+        cleanDest,
+        req.user.user_id,
+        staff_note.trim(),
+      ]
+    );
+
+    // Notify all active Technicians to execute payout + notify Customer
+    const [techRows] = await pool.query(
+      "SELECT user_id FROM users WHERE role = 'Technician' AND is_active = 1"
+    );
+    for (const tech of techRows) {
+      await pool.query(
+        `INSERT INTO notifications (user_id, title, content, type, is_read)
+         VALUES (?, ?, ?, 'System_Alert', 0)`,
+        [
+          tech.user_id,
+          `Refund Approved for Payout — #${order.order_code}`,
+          `Sales (${req.user.full_name}) approved refund #${ins.insertId} ($${finalRefundAmount.toFixed(
+            2
+          )}) to ${cleanDest}. Open Payment Gateway -> Refund Queue to execute.`,
+        ]
+      );
+    }
+
+    await pool.query(
+      `INSERT INTO notifications (user_id, title, content, type, is_read)
+       VALUES (?, ?, ?, 'Order', 0)`,
+      [
+        order.customer_id,
+        `Refund Approved — #${order.order_code}`,
+        `Sales has approved your refund of $${finalRefundAmount.toFixed(
+          2
+        )} to ${cleanDest}. Technician is processing your payout.`,
+      ]
+    );
+
+    const [refreshedRows] = await pool.query(`${ORDER_BASE_SQL} WHERE o.order_id = ? LIMIT 1`, [
+      order.order_id,
+    ]);
+    const [updatedOrder] = await hydrateSalesOrders(refreshedRows);
+    return res.status(201).json({ order: updatedOrder, refund_id: ins.insertId });
+  } catch (err) {
+    console.error('Sales initiate refund error:', err);
+    return res.status(500).json({ message: 'Failed to initiate refund request.' });
+  }
+});
+
+// PATCH /api/sales/orders/refunds/:refundId/review — Sales approves / rejects Customer refund request
+router.patch('/refunds/:refundId/review', async (req, res) => {
+  try {
+    const refundId = Number(req.params.refundId);
+    const { status, staff_note = '' } = req.body || {};
+
+    if (!['Under_Review', 'Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({
+        message: 'Status must be Under_Review, Approved, or Rejected.',
+      });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT r.*, o.order_code
+       FROM refund_requests r
+       JOIN orders o ON o.order_id = r.order_id
+       WHERE r.refund_id = ? LIMIT 1`,
+      [refundId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Refund request not found.' });
+    }
+    const ref = rows[0];
+    if (ref.refund_status === 'Refunded') {
+      return res.status(400).json({ message: 'This refund has already been completed.' });
+    }
+
+    const noteText =
+      staff_note.trim() ||
+      (status === 'Approved'
+        ? `Approved by ${req.user.full_name} (Sales) — forwarded to Technician for payout.`
+        : status === 'Rejected'
+        ? `Rejected by ${req.user.full_name} (Sales).`
+        : `Under review by ${req.user.full_name} (Sales).`);
+
+    await pool.query(
+      `UPDATE refund_requests
+       SET refund_status = ?, reviewed_by = ?, admin_note = ?,
+           resolved_at = CASE WHEN ? = 'Rejected' THEN NOW() ELSE resolved_at END
+       WHERE refund_id = ?`,
+      [status, req.user.user_id, noteText, status, refundId]
+    );
+
+    if (status === 'Approved') {
+      const [techRows] = await pool.query(
+        "SELECT user_id FROM users WHERE role = 'Technician' AND is_active = 1"
+      );
+      for (const tech of techRows) {
+        await pool.query(
+          `INSERT INTO notifications (user_id, title, content, type, is_read)
+           VALUES (?, ?, ?, 'System_Alert', 0)`,
+          [
+            tech.user_id,
+            `Refund Approved for Payout — #${ref.order_code}`,
+            `Sales approved refund #${refundId} ($${Number(ref.refund_amount).toFixed(2)}) to ${
+              ref.destination_address || 'customer wallet'
+            }. Execute payout in Payment Gateway.`,
+          ]
+        );
+      }
+      await pool.query(
+        `INSERT INTO notifications (user_id, title, content, type, is_read)
+         VALUES (?, ?, ?, 'Order', 0)`,
+        [
+          ref.user_id,
+          `Refund Approved — #${ref.order_code}`,
+          `Your refund request for $${Number(ref.refund_amount).toFixed(
+            2
+          )} was approved by Sales and queued for payout.`,
+        ]
+      );
+    } else if (status === 'Rejected') {
+      await pool.query(
+        `INSERT INTO notifications (user_id, title, content, type, is_read)
+         VALUES (?, ?, ?, 'Order', 0)`,
+        [
+          ref.user_id,
+          `Refund Request Declined — #${ref.order_code}`,
+          `Your refund request for #${ref.order_code} was declined. Note: ${noteText}`,
+        ]
+      );
+    }
+
+    const [updatedRows] = await pool.query(`${ORDER_BASE_SQL} WHERE o.order_id = ? LIMIT 1`, [
+      ref.order_id,
+    ]);
+    const [order] = await hydrateSalesOrders(updatedRows);
+    return res.json({ order, message: `Refund request marked as ${status}.` });
+  } catch (err) {
+    console.error('Sales review refund error:', err);
+    return res.status(500).json({ message: 'Failed to review refund request.' });
   }
 });
 

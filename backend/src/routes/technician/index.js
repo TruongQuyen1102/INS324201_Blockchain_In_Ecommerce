@@ -1,6 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { Contract, Wallet, formatEther, formatUnits } = require('ethers');
+const { Contract, Wallet, formatEther, formatUnits, parseUnits } = require('ethers');
 const { pool } = require('../../config/db');
 const { verifyToken, requireRole } = require('../../middleware/auth');
 const {
@@ -9,6 +9,7 @@ const {
   getNetworkConfig,
   getProvider,
 } = require('../../config/blockchain');
+const { deriveSweepSignerInMemory } = require('../../services/hdWalletService');
 const {
   getActiveTreasuryConfig,
   triggerAutoSweepForWallet,
@@ -781,6 +782,268 @@ router.patch('/notifications/:id/read', async (req, res) => {
   } catch (err) {
     console.error('Tech toggle notification error:', err);
     return res.status(500).json({ message: 'Failed to update notification.' });
+  }
+});
+
+// 9. Refund Payout Queue & Execution (HD Deposit Wallet + Gas Station OR Enterprise Treasury Vault)
+router.get('/refunds', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT r.*,
+              o.order_code, o.order_status, o.final_amount,
+              u.full_name AS customer_name, u.email AS customer_email,
+              pm.method_code, pm.method_name,
+              w.wallet_id, w.derivation_index, w.wallet_address, w.network, w.token_symbol, w.wallet_status,
+              t.from_address AS onchain_from_address, t.amount_received, t.exception_reason,
+              rev.full_name AS reviewed_by_name
+       FROM refund_requests r
+       JOIN orders o ON o.order_id = r.order_id
+       JOIN users u ON u.user_id = r.user_id
+       JOIN payment_methods pm ON pm.payment_method_id = o.payment_method_id
+       LEFT JOIN hd_wallets w ON w.order_id = o.order_id
+       LEFT JOIN onchain_transactions t ON t.tx_id = (
+         SELECT MAX(t2.tx_id) FROM onchain_transactions t2 WHERE t2.wallet_id = w.wallet_id
+       )
+       LEFT JOIN users rev ON rev.user_id = r.reviewed_by
+       ORDER BY FIELD(r.refund_status, 'Approved', 'Pending', 'Under_Review', 'Refunded', 'Rejected'),
+                r.refund_id DESC`
+    );
+
+    const refunds = rows.map((r) => {
+      let refundSource = 'Enterprise Treasury Vault';
+      if (r.method_code === 'VIETQR') {
+        refundSource = 'VietQR Bank Transfer';
+      } else if (r.wallet_id && r.wallet_status !== 'Swept') {
+        refundSource = 'HD Deposit Wallet (Gas Station Funded)';
+      }
+
+      return {
+        refund_id: r.refund_id,
+        order_id: r.order_id,
+        order_code: r.order_code,
+        order_status: r.order_status,
+        exception_reason: r.exception_reason || null,
+        customer_name: r.customer_name,
+        customer_email: r.customer_email,
+        method_code: r.method_code,
+        method_name: r.method_name,
+        refund_amount: Number(r.refund_amount),
+        destination_address: r.destination_address || r.onchain_from_address || '',
+        onchain_from_address: r.onchain_from_address || null,
+        reason: r.reason,
+        refund_status: r.refund_status,
+        refund_tx_hash: r.refund_tx_hash || null,
+        admin_note: r.admin_note || null,
+        reviewed_by_name: r.reviewed_by_name || null,
+        wallet_id: r.wallet_id || null,
+        derivation_index: r.derivation_index ?? null,
+        wallet_address: r.wallet_address || null,
+        wallet_status: r.wallet_status || null,
+        network: r.network || null,
+        token_symbol: r.token_symbol || 'USDC',
+        refund_source: refundSource,
+        created_at: r.created_at,
+        resolved_at: r.resolved_at,
+      };
+    });
+
+    return res.json({ refunds });
+  } catch (err) {
+    console.error('Tech get refunds error:', err);
+    return res.status(500).json({ message: 'Failed to load refund queue.' });
+  }
+});
+
+router.post('/refunds/:refundId/execute', async (req, res) => {
+  try {
+    const refundId = Number(req.params.refundId);
+    const { mode = 'manual', refund_tx_hash = '', admin_note = '' } = req.body || {};
+
+    const [rows] = await pool.query(
+      `SELECT r.*, o.order_code, o.user_id AS customer_id, pm.method_code,
+              w.wallet_id, w.derivation_index, w.wallet_address, w.network, w.token_symbol, w.wallet_status,
+              t.from_address AS onchain_from_address
+       FROM refund_requests r
+       JOIN orders o ON o.order_id = r.order_id
+       JOIN payment_methods pm ON pm.payment_method_id = o.payment_method_id
+       LEFT JOIN hd_wallets w ON w.order_id = o.order_id
+       LEFT JOIN onchain_transactions t ON t.tx_id = (
+         SELECT MAX(t2.tx_id) FROM onchain_transactions t2 WHERE t2.wallet_id = w.wallet_id
+       )
+       WHERE r.refund_id = ? LIMIT 1`,
+      [refundId]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Refund request not found.' });
+    }
+    const ref = rows[0];
+    if (ref.refund_status === 'Refunded') {
+      return res.status(400).json({ message: 'This refund has already been executed.' });
+    }
+    if (ref.refund_status !== 'Approved') {
+      return res.status(400).json({
+        message: 'Only Sales-Approved refund requests can be executed by Technician.',
+      });
+    }
+
+    const destination = (ref.destination_address || ref.onchain_from_address || '').trim();
+    const isFromHdWallet =
+      ref.method_code === 'STABLECOIN_ERC20' && ref.wallet_id && ref.wallet_status !== 'Swept';
+
+    let finalTxHash = (refund_tx_hash || '').trim();
+    let executionDetail = '';
+
+    if (mode === 'onchain') {
+      if (ref.method_code !== 'STABLECOIN_ERC20') {
+        return res.status(400).json({
+          message: 'On-chain auto-refund is only available for Stablecoin (ERC-20) orders. Use Manual mode for VietQR.',
+        });
+      }
+      if (!/^0x[a-fA-F0-9]{40}$/.test(destination)) {
+        return res.status(400).json({
+          message: `Invalid ERC-20 destination address: "${destination}".`,
+        });
+      }
+
+      const netCfg = getNetworkConfig(ref.network || getActiveNetworkKey());
+      const provider = getProvider(netCfg.key);
+      const tokenAddress = netCfg.tokens[ref.token_symbol] || netCfg.tokens.USDC;
+      const amountRaw = parseUnits(Number(ref.refund_amount).toFixed(netCfg.decimals), netCfg.decimals);
+
+      if (isFromHdWallet) {
+        // Source 1: Refund directly from Order HD Deposit Wallet (Gas Station funds ETH gas)
+        const orderSigner = deriveSweepSignerInMemory(ref.derivation_index, provider);
+        const tokenContract = new Contract(tokenAddress, ERC20_ABI, orderSigner);
+        const hdBal = await tokenContract.balanceOf(orderSigner.address);
+
+        if (hdBal < amountRaw) {
+          return res.status(400).json({
+            message: `HD Wallet #${ref.derivation_index} holds ${formatUnits(
+              hdBal,
+              netCfg.decimals
+            )} ${ref.token_symbol}, which is less than required ${ref.refund_amount} ${
+              ref.token_symbol
+            }. If using seed data, confirm via Manual Tx Hash.`,
+          });
+        }
+
+        const gasKey = (process.env.GAS_STATION_PRIVATE_KEY || '').trim();
+        if (!gasKey) throw new Error('GAS_STATION_PRIVATE_KEY not configured.');
+        const gasSigner = new Wallet(gasKey, provider);
+
+        const feeData = await provider.getFeeData();
+        const gasPrice = feeData.maxFeePerGas || feeData.gasPrice || 20000000000n;
+        const requiredEth = (85000n * gasPrice * 130n) / 100n;
+        const currentEth = await provider.getBalance(orderSigner.address);
+
+        if (currentEth < requiredEth) {
+          const gasTx = await gasSigner.sendTransaction({
+            to: orderSigner.address,
+            value: requiredEth - currentEth,
+          });
+          await gasTx.wait(1);
+        }
+
+        const refundTx = await tokenContract.transfer(destination, amountRaw);
+        await refundTx.wait(1);
+        finalTxHash = refundTx.hash;
+        executionDetail = `Refunded ${ref.refund_amount} ${ref.token_symbol} directly from HD Deposit Wallet (Index #${ref.derivation_index}, Gas Station funded).`;
+
+        // Mark HD wallet as Swept so Auto-Sweep Worker never touches it again
+        await pool.query("UPDATE hd_wallets SET wallet_status = 'Swept' WHERE wallet_id = ?", [
+          ref.wallet_id,
+        ]);
+      } else {
+        // Source 2: Refund from Enterprise Treasury / Payout Wallet (funds were already swept)
+        const payoutKey = (process.env.TREASURY_PRIVATE_KEY || '').trim();
+
+        if (!payoutKey) {
+          return res.status(400).json({
+            message:
+              'Enterprise Treasury is a non-custodial vault (no Treasury Private Key on server). Please switch to Manual / MetaMask mode to transfer from your Treasury wallet.',
+          });
+        }
+
+        const treasurySigner = new Wallet(payoutKey, provider);
+        const tokenContract = new Contract(tokenAddress, ERC20_ABI, treasurySigner);
+        const treBal = await tokenContract.balanceOf(treasurySigner.address);
+        if (treBal < amountRaw) {
+          return res.status(400).json({
+            message: `Payout wallet holds ${formatUnits(treBal, netCfg.decimals)} ${
+              ref.token_symbol
+            } (need ${ref.refund_amount}). Transfer manually from Cold Treasury and enter Tx Hash.`,
+          });
+        }
+
+        const refundTx = await tokenContract.transfer(destination, amountRaw);
+        await refundTx.wait(1);
+        finalTxHash = refundTx.hash;
+        executionDetail = `Refunded ${ref.refund_amount} ${ref.token_symbol} on-chain from Enterprise Treasury Payout Wallet.`;
+      }
+    } else {
+      // Manual mode (MetaMask / Sepolia Treasury / VietQR Bank Transfer)
+      if (!finalTxHash || finalTxHash.length < 6) {
+        return res.status(400).json({
+          message: 'Please provide a valid Refund Tx Hash (0x...) or VietQR bank reference.',
+        });
+      }
+      executionDetail = isFromHdWallet
+        ? `Manual refund confirmed from HD Deposit Wallet (Ref: ${finalTxHash}).`
+        : ref.method_code === 'VIETQR'
+        ? `VietQR bank refund confirmed (Ref: ${finalTxHash}).`
+        : `Manual refund confirmed from Enterprise Treasury Vault (Tx: ${finalTxHash}).`;
+
+      if (isFromHdWallet && ref.wallet_id) {
+        await pool.query("UPDATE hd_wallets SET wallet_status = 'Swept' WHERE wallet_id = ?", [
+          ref.wallet_id,
+        ]);
+      }
+    }
+
+    const finalNote = admin_note.trim() ? `${executionDetail} ${admin_note.trim()}` : executionDetail;
+
+    await pool.query(
+      `UPDATE refund_requests
+       SET refund_status = 'Refunded',
+           refund_tx_hash = ?,
+           reviewed_by = ?,
+           admin_note = ?,
+           resolved_at = NOW()
+       WHERE refund_id = ?`,
+      [finalTxHash, req.user.user_id, finalNote, refundId]
+    );
+
+    // Automatically revoke course enrollment access upon refund completion
+    await pool.query("UPDATE enrollments SET access_status = 'Revoked' WHERE order_id = ?", [
+      ref.order_id,
+    ]);
+
+    // Notify Customer with Tx Hash proof
+    await pool.query(
+      `INSERT INTO notifications (user_id, title, content, type, is_read)
+       VALUES (?, ?, ?, 'Order', 0)`,
+      [
+        ref.customer_id,
+        `Refund Completed — #${ref.order_code}`,
+        `Your refund of $${Number(ref.refund_amount).toFixed(
+          2
+        )} has been sent to ${destination}. Reference / Tx Hash: ${finalTxHash}`,
+      ]
+    );
+
+    return res.json({
+      message: 'Refund executed successfully and course access revoked.',
+      refund_tx_hash: finalTxHash,
+      refund_source: isFromHdWallet
+        ? 'HD Deposit Wallet (Gas Station Funded)'
+        : ref.method_code === 'VIETQR'
+        ? 'VietQR Bank Transfer'
+        : 'Enterprise Treasury Vault',
+    });
+  } catch (err) {
+    console.error('Tech execute refund error:', err);
+    return res.status(500).json({ message: err.message || 'Failed to execute refund.' });
   }
 });
 

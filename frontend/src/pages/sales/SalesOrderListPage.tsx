@@ -22,6 +22,7 @@ export const SalesOrderListPage: React.FC = () => {
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') ?? 'All');
   const [methodFilter, setMethodFilter] = useState<string>('All');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
 
   useEffect(() => {
     const qParam = searchParams.get('q');
@@ -45,7 +46,7 @@ export const SalesOrderListPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return orders.filter((o) => {
+    const list = orders.filter((o) => {
       const matchQ =
         !q ||
         o.order_code.toLowerCase().includes(q) ||
@@ -56,12 +57,20 @@ export const SalesOrderListPage: React.FC = () => {
       const matchMethod = methodFilter === 'All' || o.payment_method === methodFilter;
       return matchQ && matchStatus && matchMethod;
     });
-  }, [orders, query, statusFilter, methodFilter]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') return a.order_id - b.order_id;
+      if (sortBy === 'amount_desc') return b.final_amount - a.final_amount;
+      if (sortBy === 'amount_asc') return a.final_amount - b.final_amount;
+      return b.order_id - a.order_id; // newest first
+    });
+  }, [orders, query, statusFilter, methodFilter, sortBy]);
 
   const resetFilters = () => {
     setQuery('');
     setStatusFilter('All');
     setMethodFilter('All');
+    setSortBy('newest');
     setSearchParams({});
   };
 
@@ -109,7 +118,7 @@ export const SalesOrderListPage: React.FC = () => {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#48546E]">
         <span className="w-1.5 h-1.5 rounded-full bg-[#64748B]" />
-        Expired
+        {status}
       </span>
     );
   };
@@ -216,6 +225,20 @@ export const SalesOrderListPage: React.FC = () => {
               <option value="Stablecoin (ERC-20)">Stablecoin (ERC-20)</option>
               <option value="VietQR Bank Transfer">VietQR Bank Transfer</option>
             </select>
+
+            <select
+              aria-label="Sort orders"
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'newest' | 'oldest' | 'amount_desc' | 'amount_asc')
+              }
+              className="px-3 py-2 rounded-lg border border-[#DAE1ED] bg-white text-sm font-medium text-[#002761] focus:outline-none focus:border-[#0056D2]"
+            >
+              <option value="newest">Sort: Newest First</option>
+              <option value="oldest">Sort: Oldest First</option>
+              <option value="amount_desc">Amount: High to Low</option>
+              <option value="amount_asc">Amount: Low to High</option>
+            </select>
           </div>
 
           <div className="flex items-center gap-2">
@@ -288,7 +311,26 @@ export const SalesOrderListPage: React.FC = () => {
                         {order.payment_method}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-center">
-                        {renderStatusPill(order)}
+                        <div className="inline-flex flex-col items-center gap-1">
+                          {renderStatusPill(order)}
+                          {order.refund_request && (
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                order.refund_request.status === 'Refunded'
+                                  ? 'bg-[#E6F6EF] text-[#1B8057]'
+                                  : order.refund_request.status === 'Approved'
+                                  ? 'bg-[#E3EEFF] text-[#0056D2]'
+                                  : order.refund_request.status === 'Rejected'
+                                  ? 'bg-[#FDECEC] text-[#D32F2F]'
+                                  : 'bg-[#FFF4E5] text-[#B45309]'
+                              }`}
+                            >
+                              {order.refund_request.status === 'Refunded'
+                                ? 'Refunded'
+                                : `Refund: ${order.refund_request.status.replace('_', ' ')}`}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-xs text-[#64748B] whitespace-nowrap text-center">
                         {order.created_at.split(' at ')[0]}

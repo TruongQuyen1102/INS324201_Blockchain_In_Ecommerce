@@ -358,7 +358,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         body: updates,
       });
       setCurrentUser({ ...res.user, preferred_currency: updates.preferred_currency });
-      showToast('Profile settings saved to MySQL!', 'success');
+      showToast('Profile settings updated successfully.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to update profile.', 'error');
     }
@@ -678,7 +678,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       setUserRefundRequests((prev) => [res.refund, ...prev]);
       await loadUserWorkspace();
-      showToast('Refund request submitted and saved to MySQL.', 'success');
+      showToast('Refund request submitted! Our Sales team will review it shortly.', 'success');
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Refund submission failed.' };
@@ -889,7 +889,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetDemoData = () => {
     loadPublicCatalog();
     if (currentUser) loadUserWorkspace();
-    showToast('Refreshed live data from MySQL XAMPP (g6_stablecoin).', 'info');
+    showToast('Account data refreshed.', 'info');
   };
 
   return (

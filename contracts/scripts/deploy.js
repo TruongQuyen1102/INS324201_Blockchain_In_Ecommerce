@@ -19,6 +19,18 @@ async function main() {
   });
   await tx.wait(1);
   console.log('Funded 2.0 ETH to Gas Station:', gasStationAddress);
+
+  // Also fund 1.0 ETH to Enterprise Treasury for local MetaMask Refund tests
+  const treasuryAddress =
+    process.env.TREASURY_ADDRESS || '0x86E0788724Ba9a28787f695cab68d8137DA427DD';
+  if (treasuryAddress && treasuryAddress.toLowerCase() !== gasStationAddress.toLowerCase()) {
+    const treasuryTx = await deployer.sendTransaction({
+      to: treasuryAddress,
+      value: hre.ethers.parseEther('1.0'),
+    });
+    await treasuryTx.wait(1);
+    console.log('Funded 1.0 ETH to Treasury:', treasuryAddress);
+  }
 }
 
 main().catch((err) => {

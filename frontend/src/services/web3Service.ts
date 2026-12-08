@@ -37,12 +37,50 @@ export function hasMetaMask(): boolean {
   return typeof window !== 'undefined' && Boolean(window.ethereum);
 }
 
-export async function connectMetaMask(): Promise<MetaMaskWalletInfo> {
-  if (!window.ethereum) {
-    throw new Error('MetaMask is not installed. Please install the MetaMask browser extension to pay directly.');
+async function resolveEthereumProvider(): Promise<NonNullable<Window['ethereum']>> {
+  if (typeof window === 'undefined') {
+    throw new Error('Browser environment required for MetaMask.');
+  }
+  if (window.ethereum) {
+    return window.ethereum;
   }
 
-  const provider = new BrowserProvider(window.ethereum);
+  // Fallback to EIP-6963 provider announcement (handles delayed injection or multi-wallet extensions)
+  const discovered = await new Promise<Window['ethereum'] | null>((resolve) => {
+    let settled = false;
+    const onAnnounce = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ info?: { rdns?: string }; provider?: Window['ethereum'] }>
+      ).detail;
+      if (detail?.provider && (!settled || detail.info?.rdns?.includes('metamask'))) {
+        settled = true;
+        window.removeEventListener('eip6963:announceProvider', onAnnounce);
+        resolve(detail.provider);
+      }
+    };
+    window.addEventListener('eip6963:announceProvider', onAnnounce);
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+    setTimeout(() => {
+      if (!settled) {
+        window.removeEventListener('eip6963:announceProvider', onAnnounce);
+        resolve(null);
+      }
+    }, 350);
+  });
+
+  if (discovered) {
+    return discovered;
+  }
+
+  throw new Error(
+    'MetaMask not detected in this browser window. Open http://localhost:5173 in your normal Chrome/Edge window (not Incognito or IDE preview), reload (F5) if just installed, or paste Tx Hash below.'
+  );
+}
+
+export async function connectMetaMask(): Promise<MetaMaskWalletInfo> {
+  const eth = await resolveEthereumProvider();
+
+  const provider = new BrowserProvider(eth);
   const accounts = (await provider.send('eth_requestAccounts', [])) as string[];
   if (!accounts || accounts.length === 0) {
     throw new Error('No wallet accounts authorized in MetaMask.');
@@ -57,20 +95,18 @@ export async function connectMetaMask(): Promise<MetaMaskWalletInfo> {
 }
 
 export async function switchOrAddNetwork(networkKey: 'sepolia' | 'hardhat'): Promise<void> {
-  if (!window.ethereum) {
-    throw new Error('MetaMask not detected.');
-  }
+  const eth = await resolveEthereumProvider();
   const target = BLOCKCHAIN_NETWORKS[networkKey];
 
   try {
-    await window.ethereum.request({
+    await eth.request({
       method: 'wallet_switchEthereumChain',
       params: [{ chainId: target.chainIdHex }],
     });
   } catch (err: unknown) {
     const errorCode = (err as { code?: number })?.code;
     if (errorCode === 4902) {
-      await window.ethereum.request({
+      await eth.request({
         method: 'wallet_addEthereumChain',
         params: [
           {
@@ -94,13 +130,12 @@ export async function sendStablecoinWithMetaMask(params: {
   tokenSymbol: 'USDC' | 'USDT';
   networkKey: 'sepolia' | 'hardhat';
 }): Promise<StablecoinTransferResult> {
-  if (!window.ethereum) {
-    throw new Error('MetaMask is not installed.');
-  }
+  const eth = await resolveEthereumProvider();
 
   await switchOrAddNetwork(params.networkKey);
 
-  const provider = new BrowserProvider(window.ethereum);
+  const provider = new BrowserProvider(eth);
+  await provider.send('eth_requestAccounts', []);
   const signer = await provider.getSigner();
   const fromAddress = await signer.getAddress();
 

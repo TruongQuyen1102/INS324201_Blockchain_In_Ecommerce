@@ -147,6 +147,38 @@ export interface TechNotification {
   action_link: string;
 }
 
+export interface TechRefundRecord {
+  refund_id: number;
+  order_id: number;
+  order_code: string;
+  order_status: string;
+  exception_reason: string | null;
+  customer_name: string;
+  customer_email: string;
+  method_code: string;
+  method_name: string;
+  refund_amount: number;
+  destination_address: string;
+  onchain_from_address: string | null;
+  reason: string;
+  refund_status: 'Pending' | 'Under_Review' | 'Approved' | 'Rejected' | 'Refunded';
+  refund_tx_hash: string | null;
+  admin_note: string | null;
+  reviewed_by_name: string | null;
+  wallet_id: number | null;
+  derivation_index: number | null;
+  wallet_address: string | null;
+  wallet_status: string | null;
+  network: string | null;
+  token_symbol: string;
+  refund_source:
+    | 'HD Deposit Wallet (Gas Station Funded)'
+    | 'Enterprise Treasury Vault'
+    | 'VietQR Bank Transfer';
+  created_at: string;
+  resolved_at: string | null;
+}
+
 interface TechToast {
   id: string;
   type: 'success' | 'error' | 'info';
@@ -162,6 +194,7 @@ interface TechContextValue {
   treasuryAudits: TechTreasuryAudit[];
   paymentMethods: TechPaymentMethod[];
   users: TechUserRecord[];
+  refunds: TechRefundRecord[];
   conversations: TechConversation[];
   notifications: TechNotification[];
   unreadChatCount: number;
@@ -169,6 +202,10 @@ interface TechContextValue {
 
   refreshAll: () => Promise<void>;
   triggerManualSweep: (walletId: number) => Promise<boolean>;
+  executeRefund: (
+    refundId: number,
+    payload: { mode: 'onchain' | 'manual'; refund_tx_hash?: string; admin_note?: string }
+  ) => Promise<boolean>;
   updateTreasury: (payload: {
     new_address: string;
     low_gas_threshold_eth?: number;
@@ -228,6 +265,7 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [treasuryAudits, setTreasuryAudits] = useState<TechTreasuryAudit[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<TechPaymentMethod[]>([]);
   const [users, setUsers] = useState<TechUserRecord[]>([]);
+  const [refunds, setRefunds] = useState<TechRefundRecord[]>([]);
   const [conversations, setConversations] = useState<TechConversation[]>([]);
   const [notifications, setNotifications] = useState<TechNotification[]>([]);
   const [toasts, setToasts] = useState<TechToast[]>([]);
@@ -259,7 +297,7 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!getStaffToken() || !isTech) return;
     setLoading(true);
     try {
-      const [ov, lg, tr, pm, us, cv, nt] = await Promise.all([
+      const [ov, lg, tr, pm, us, rf, cv, nt] = await Promise.all([
         salesApiRequest<TechOverview>('/tech/overview'),
         salesApiRequest<{ logs: TechLogRow[] }>('/tech/logs'),
         salesApiRequest<{ config: TechTreasuryConfig; auditLogs: TechTreasuryAudit[] }>(
@@ -267,6 +305,7 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ),
         salesApiRequest<{ methods: TechPaymentMethod[] }>('/tech/payment-methods'),
         salesApiRequest<{ users: TechUserRecord[] }>('/tech/users'),
+        salesApiRequest<{ refunds: TechRefundRecord[] }>('/tech/refunds'),
         salesApiRequest<{ conversations: TechConversation[] }>('/tech/conversations'),
         salesApiRequest<{ notifications: TechNotification[] }>('/tech/notifications'),
       ]);
@@ -277,6 +316,7 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setTreasuryAudits(tr.auditLogs || []);
       setPaymentMethods(pm.methods || []);
       setUsers(us.users || []);
+      setRefunds(rf.refunds || []);
       setConversations(applyReadMemory(cv.conversations || []));
       setNotifications(nt.notifications || []);
     } catch {
@@ -289,12 +329,14 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const syncRealtime = useCallback(async () => {
     if (!getStaffToken() || !isTech) return;
     try {
-      const [cv, nt] = await Promise.all([
+      const [cv, nt, rf] = await Promise.all([
         salesApiRequest<{ conversations: TechConversation[] }>('/tech/conversations'),
         salesApiRequest<{ notifications: TechNotification[] }>('/tech/notifications'),
+        salesApiRequest<{ refunds: TechRefundRecord[] }>('/tech/refunds'),
       ]);
       setConversations(applyReadMemory(cv.conversations || []));
       setNotifications(nt.notifications || []);
+      setRefunds(rf.refunds || []);
     } catch {
       // ignore
     }
@@ -332,6 +374,21 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Manual sweep failed.', 'error');
       await refreshAll();
+      return false;
+    }
+  };
+
+  const executeRefund: TechContextValue['executeRefund'] = async (refundId, payload) => {
+    try {
+      const res = await salesApiRequest<{ message: string; refund_tx_hash: string }>(
+        `/tech/refunds/${refundId}/execute`,
+        { method: 'POST', body: payload }
+      );
+      showToast(`${res.message} (${res.refund_tx_hash.slice(0, 14)}...)`, 'success');
+      await refreshAll();
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to execute refund.', 'error');
       return false;
     }
   };
@@ -529,12 +586,14 @@ export const TechProvider: React.FC<{ children: React.ReactNode }> = ({ children
         treasuryAudits,
         paymentMethods,
         users,
+        refunds,
         conversations,
         notifications,
         unreadChatCount,
         unreadNotiCount,
         refreshAll,
         triggerManualSweep,
+        executeRefund,
         updateTreasury,
         togglePaymentMethod,
         updatePaymentMethodConfig,
