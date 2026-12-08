@@ -5,6 +5,7 @@ import {
   ChevronDown,
   LayoutGrid,
   LogOut,
+  MessageSquare,
   ReceiptText,
   Search,
   ShoppingCart,
@@ -255,6 +256,18 @@ export const Navbar: React.FC = () => {
                     >
                       <ReceiptText className="w-4 h-4" />
                       Order History
+                    </Link>
+                    <Link
+                      to="/messages"
+                      onClick={() => setProfileOpen(false)}
+                      className={`flex items-center gap-2.5 px-4 py-2 text-sm font-medium ${
+                        location.pathname.startsWith('/messages')
+                          ? 'bg-[#E3EEFF] text-[#0056D2] font-semibold'
+                          : 'text-[#1F1F1F] hover:bg-[#F3F8FF] hover:text-[#0056D2]'
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      Support Messages
                     </Link>
                     <Link
                       to="/profile"

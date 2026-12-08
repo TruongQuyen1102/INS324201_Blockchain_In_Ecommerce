@@ -21,7 +21,7 @@ router.get('/conversations', verifyToken, async (req, res) => {
       query += ' AND (sales_id = ? OR sales_id IS NULL)';
       params.push(req.user.user_id);
     }
-    query += ' ORDER BY updated_at DESC';
+    query += ' ORDER BY updated_at DESC, conversation_id DESC';
 
     const [convRows] = await pool.query(query, params);
     if (convRows.length === 0) {
@@ -57,29 +57,92 @@ router.get('/conversations', verifyToken, async (req, res) => {
   }
 });
 
-// POST /api/chat/messages
+// POST /api/chat/conversations — explicitly start a new Customer Support ticket
+router.post('/conversations', verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'Customer') {
+      return res.status(403).json({ message: 'Only customers can open support tickets here.' });
+    }
+
+    const [salesRows] = await pool.query(
+      "SELECT user_id FROM users WHERE role = 'Sales' AND is_active = 1 ORDER BY user_id ASC LIMIT 1"
+    );
+    const salesId = salesRows[0]?.user_id || null;
+
+    const [created] = await pool.query(
+      `INSERT INTO conversations (conversation_type, customer_id, sales_id, status)
+       VALUES ('Customer_Support', ?, ?, 'Open')`,
+      [req.user.user_id, salesId]
+    );
+
+    const [rows] = await pool.query(
+      `SELECT conversation_id, conversation_type, customer_id, sales_id, technician_id, status, created_at, updated_at
+       FROM conversations
+       WHERE conversation_id = ? LIMIT 1`,
+      [created.insertId]
+    );
+
+    return res.status(201).json({
+      conversation: { ...rows[0], messages: [] },
+    });
+  } catch (err) {
+    console.error('Create conversation error:', err);
+    return res.status(500).json({ message: 'Failed to create new support chat.' });
+  }
+});
+
+// POST /api/chat/messages (Kiểu A: Closed tickets are strictly read-only!)
 router.post('/messages', verifyToken, async (req, res) => {
   try {
-    const { conversation_id, content = '', image_url = null } = req.body || {};
+    const {
+      conversation_id,
+      content = '',
+      image_url = null,
+      create_new = false,
+    } = req.body || {};
+
     if (!content.trim() && !image_url) {
       return res.status(400).json({ message: 'Message content or image is required.' });
     }
 
-    let convId = conversation_id ? Number(conversation_id) : null;
+    let convId = !create_new && conversation_id ? Number(conversation_id) : null;
+
+    if (convId) {
+      const [checkRows] = await pool.query(
+        'SELECT conversation_id, status, customer_id FROM conversations WHERE conversation_id = ? AND is_deleted = 0 LIMIT 1',
+        [convId]
+      );
+      if (checkRows.length === 0) {
+        return res.status(404).json({ message: 'Conversation not found.' });
+      }
+      if (req.user.role === 'Customer' && checkRows[0].customer_id !== req.user.user_id) {
+        return res.status(403).json({ message: 'Access denied to this conversation.' });
+      }
+      // Strict Kiểu A enforcement: Closed conversations are permanently read-only
+      if (checkRows[0].status === 'Closed') {
+        return res.status(400).json({
+          message: 'This support chat has been closed. Please start a new support chat.',
+        });
+      }
+    }
 
     if (!convId && req.user.role === 'Customer') {
-      const [existing] = await pool.query(
-        `SELECT conversation_id FROM conversations
-         WHERE customer_id = ? AND is_deleted = 0
-         ORDER BY updated_at DESC LIMIT 1`,
-        [req.user.user_id]
-      );
-      if (existing.length > 0) {
-        convId = existing[0].conversation_id;
-      } else {
-        // Assign default active Sales representative
+      if (!create_new) {
+        // Reuse latest OPEN or ESCALATED conversation if available
+        const [existing] = await pool.query(
+          `SELECT conversation_id FROM conversations
+           WHERE customer_id = ? AND is_deleted = 0 AND status <> 'Closed'
+           ORDER BY updated_at DESC, conversation_id DESC LIMIT 1`,
+          [req.user.user_id]
+        );
+        if (existing.length > 0) {
+          convId = existing[0].conversation_id;
+        }
+      }
+
+      if (!convId) {
         const [salesRows] = await pool.query(
-          "SELECT user_id FROM users WHERE role = 'Sales' AND is_active = 1 LIMIT 1"
+          "SELECT user_id FROM users WHERE role = 'Sales' AND is_active = 1 ORDER BY user_id ASC LIMIT 1"
         );
         const salesId = salesRows[0]?.user_id || null;
         const [created] = await pool.query(

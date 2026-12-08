@@ -20,6 +20,7 @@ import {
   INITIAL_PROMO_CODES,
 } from '../data/mockDb';
 import { apiRequest, getAuthToken, setAuthToken } from '../services/apiClient';
+import { extractLatestOrderCodeFromMessages, prependOrderTag } from '../utils/chatMessageTag';
 
 interface AppContextValue {
   // Catalog & Reference Data
@@ -116,9 +117,15 @@ interface AppContextValue {
   toggleNotificationRead: (notificationId: number) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
 
-  // Live Chat
+  // Live Chat (Ticket-based — Kiểu A: Closed tickets are strictly read-only)
   chatOpen: boolean;
+  conversations: Conversation[];
   activeConversation: Conversation | null;
+  selectedChatOrderCode: string | null;
+  setChatOrderCode: (orderCode: string | null) => void;
+  selectConversation: (conversationId: number) => void;
+  startNewConversation: (orderCode?: string | null) => void;
+  refreshConversations: () => Promise<void>;
   openChat: (contextOrderCode?: string, contextLabel?: string) => void;
   closeChat: () => void;
   sendChatMessage: (content: string, imageUrl?: string | null) => Promise<void>;
@@ -181,7 +188,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [conversations, setConversations] = useState<Conversation[]>([]);
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatContext, setChatContext] = useState<{ orderCode?: string; label?: string }>({});
+  const [activeConversationId, setActiveConversationId] = useState<number | 'new' | null>(null);
+  const [selectedChatOrderCode, setSelectedChatOrderCode] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const showToast = useCallback((message: string, type: ToastItem['type'] = 'info') => {
@@ -706,60 +714,172 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // --- LIVE CHAT ---
+  // --- LIVE CHAT (Ticket-based — Kiểu A: Closed tickets are strictly read-only) ---
   const activeConversation = useMemo(() => {
     if (!currentUser) return null;
-    const found = conversations[0];
-    if (found) {
-      return {
-        ...found,
-        context_order_code: chatContext.orderCode ?? found.context_order_code,
-        context_label:
-          chatContext.label ??
-          found.context_label ??
-          'Course Live Support • Connected to Sales & Web3 Tech Team',
-      };
-    }
-    return {
+
+    const buildDraft = (orderCode: string | null): Conversation => ({
       conversation_id: 0,
-      conversation_type: 'Customer_Support' as const,
+      conversation_type: 'Customer_Support',
       customer_id: currentUser.user_id,
       sales_id: 7,
       technician_id: null,
-      status: 'Open' as const,
-      context_order_code: chatContext.orderCode,
-      context_label: chatContext.label ?? 'Course Live Support • Sales & Web3 Tech Team',
+      status: 'Open',
+      context_order_code: orderCode ?? undefined,
+      context_label: orderCode
+        ? `Discussing: Order #${orderCode}`
+        : 'New Support Chat • Sales & Web3 Tech Team',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       messages: [],
-    };
-  }, [conversations, currentUser, chatContext]);
+    });
 
-  const openChat = (contextOrderCode?: string, contextLabel?: string) => {
+    if (activeConversationId === 'new') {
+      return buildDraft(selectedChatOrderCode);
+    }
+
+    const found =
+      (typeof activeConversationId === 'number'
+        ? conversations.find((c) => c.conversation_id === activeConversationId)
+        : null) ?? conversations[0];
+
+    if (found) {
+      const msgOrderCode = extractLatestOrderCodeFromMessages(found.messages);
+      const isLockedTicket = found.status === 'Closed' || found.messages.length > 0;
+      const effectiveOrderCode = isLockedTicket
+        ? msgOrderCode
+        : selectedChatOrderCode ?? msgOrderCode;
+      return {
+        ...found,
+        context_order_code: effectiveOrderCode ?? undefined,
+        context_label: effectiveOrderCode
+          ? `Discussing: Order #${effectiveOrderCode}`
+          : 'Course Live Support • Connected to Sales & Web3 Tech Team',
+      };
+    }
+
+    return buildDraft(selectedChatOrderCode);
+  }, [conversations, currentUser, activeConversationId, selectedChatOrderCode]);
+
+  const selectConversation = (conversationId: number) => {
+    const target = conversations.find((c) => c.conversation_id === conversationId);
+    setActiveConversationId(conversationId);
+    if (target) {
+      const tagged = extractLatestOrderCodeFromMessages(target.messages);
+      setSelectedChatOrderCode(tagged);
+    }
+  };
+
+  const startNewConversation = (orderCode?: string | null) => {
+    setActiveConversationId('new');
+    if (orderCode !== undefined) {
+      setSelectedChatOrderCode(orderCode);
+    }
+  };
+
+  const setChatOrderCode = (orderCode: string | null) => {
+    setSelectedChatOrderCode(orderCode);
+  };
+
+  const openChat = (contextOrderCode?: string, _contextLabel?: string) => {
     if (!currentUser) {
       showToast('Please sign in to chat with Course Live Support.', 'warning');
       return;
     }
-    if (contextOrderCode || contextLabel) {
-      setChatContext({ orderCode: contextOrderCode, label: contextLabel });
+
+    if (contextOrderCode) {
+      const upper = contextOrderCode.toUpperCase();
+      setSelectedChatOrderCode(upper);
+
+      // 1. Reuse an existing Open/Escalated thread already discussing this exact order
+      const matchingOpen = conversations.find(
+        (c) =>
+          c.status !== 'Closed' &&
+          extractLatestOrderCodeFromMessages(c.messages) === upper
+      );
+      if (matchingOpen) {
+        setActiveConversationId(matchingOpen.conversation_id);
+      } else {
+        // 2. If latest thread is Open/Escalated and has no conflicting order tag, use it;
+        //    otherwise start a brand-new ticket cleanly bound to this order!
+        const latest = conversations[0];
+        const latestTag = latest ? extractLatestOrderCodeFromMessages(latest.messages) : null;
+        if (latest && latest.status !== 'Closed' && (!latestTag || latestTag === upper)) {
+          setActiveConversationId(latest.conversation_id);
+        } else {
+          setActiveConversationId('new');
+        }
+      }
+    } else if (activeConversationId === null && conversations[0]) {
+      const tagged = extractLatestOrderCodeFromMessages(conversations[0].messages);
+      if (tagged) setSelectedChatOrderCode(tagged);
     }
+
     setChatOpen(true);
   };
 
   const closeChat = () => setChatOpen(false);
 
+  const refreshConversations = useCallback(async () => {
+    if (!getAuthToken()) return;
+    try {
+      const res = await apiRequest<{ conversations: Conversation[] }>('/chat/conversations');
+      if (Array.isArray(res.conversations)) {
+        setConversations(res.conversations);
+      }
+    } catch {
+      // ignore transient errors
+    }
+  }, []);
+
+  // Real-time chat polling while Customer Live Support widget is open (receives Sales replies & Closed status immediately)
+  useEffect(() => {
+    if (!chatOpen || !currentUser || !getAuthToken()) return;
+    void refreshConversations();
+    const timer = window.setInterval(() => {
+      void refreshConversations();
+    }, 3000);
+    window.addEventListener('focus', refreshConversations);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshConversations);
+    };
+  }, [chatOpen, currentUser, refreshConversations]);
+
   const sendChatMessage: AppContextValue['sendChatMessage'] = async (content, imageUrl) => {
     if (!currentUser || (!content.trim() && !imageUrl)) return;
+    if (activeConversation?.status === 'Closed') {
+      showToast('This support thread is closed. Please start a new support chat.', 'warning');
+      return;
+    }
+
     try {
-      const convId = activeConversation?.conversation_id || undefined;
-      await apiRequest('/chat/messages', {
+      const isNewTicket =
+        activeConversationId === 'new' || !activeConversation || activeConversation.conversation_id === 0;
+      const convId = isNewTicket ? undefined : activeConversation.conversation_id;
+
+      // Persist order reference into message when starting/switching order context
+      const existingTag = activeConversation
+        ? extractLatestOrderCodeFromMessages(activeConversation.messages)
+        : null;
+      const finalContent =
+        selectedChatOrderCode && existingTag !== selectedChatOrderCode
+          ? prependOrderTag(selectedChatOrderCode, content)
+          : content.trim();
+
+      const res = await apiRequest<{ conversation_id: number }>('/chat/messages', {
         method: 'POST',
         body: {
-          conversation_id: convId || undefined,
-          content: content.trim(),
+          conversation_id: convId,
+          create_new: isNewTicket,
+          content: finalContent,
           image_url: imageUrl ?? null,
         },
       });
+
+      if (res.conversation_id) {
+        setActiveConversationId(res.conversation_id);
+      }
       await loadUserWorkspace();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to send message.', 'error');
@@ -819,7 +939,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleNotificationRead,
         markAllNotificationsRead,
         chatOpen,
+        conversations,
         activeConversation,
+        selectedChatOrderCode,
+        setChatOrderCode,
+        selectConversation,
+        startNewConversation,
+        refreshConversations,
         openChat,
         closeChat,
         sendChatMessage,

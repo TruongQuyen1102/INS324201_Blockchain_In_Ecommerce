@@ -13,6 +13,8 @@ const SEED_PLACEHOLDER_PASSWORDS = {
   'thuy.le@gmail.com': 'thuy12345',
   'huy.pham@gmail.com': 'huy12345',
   'trang.sales@g6.edu': 'trang123',
+  'maianh.sales@g6.edu': 'maianh123',
+  'quyen.tech@g6.edu': 'quyen123',
   'kiet.tech@g6.edu': 'kiet123',
 };
 
