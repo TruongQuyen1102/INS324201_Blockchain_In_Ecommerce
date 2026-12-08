@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, QrCode, ShieldCheck, User as UserIcon, Zap } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, QrCode, User as UserIcon, Zap } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 export const SignUpPage: React.FC = () => {
@@ -29,10 +29,6 @@ export const SignUpPage: React.FC = () => {
       {/* Left Brand Panel */}
       <div className="hidden lg:flex flex-col justify-between hero-gradient text-white px-8 xl:px-12 py-6 xl:py-8 relative overflow-hidden">
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold mb-3">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA]" />
-            Web3 EdTech Platform
-          </div>
           <h1 className="text-2xl xl:text-3xl font-bold leading-tight mb-2">
             Start Your Journey in
             <br />
