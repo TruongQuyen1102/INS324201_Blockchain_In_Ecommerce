@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Technician Dashboard — Course Technician Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#0056D2", "on-primary": "#FFFFFF", "primary-hover": "#0048B0", "primary-light": "#E3EEFF",
+            "navy-blue": "#002761", "slate-blue": "#48546E", "ice-blue": "#F3F8FF",
+            "white": "#FFFFFF", "light-gray": "#F5F5F5", "border-gray": "#DAE1ED",
+            "medium-gray": "#757575", "dark-gray": "#1F1F1F",
+            "success": "#1B8057", "on-success": "#FFFFFF", "warning": "#F28100", "on-warning": "#1F1F1F",
+            "error": "#D32F2F", "on-error": "#FFFFFF",
+          },
+          borderRadius: { pill: "6px", DEFAULT: "8px", card: "12px", full: "9999px" },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+</head>
+<body class="bg-light-gray text-dark-gray font-sans antialiased">
+  <div class="min-h-screen w-full max-w-[1440px] mx-auto bg-light-gray flex">
+    <!-- 1. FIXED LEFT SIDEBAR (250px) -->
+    <aside id="app-sidebar" class="w-[250px] shrink-0 bg-white border-r border-border-gray min-h-screen flex flex-col justify-between"></aside>
+
+    <!-- MAIN CONTENT SHELL -->
+    <div class="flex-1 min-w-0 flex flex-col bg-light-gray">
+      <!-- TOP HEADER BAR (64px) -->
+      <header id="app-topbar" class="h-16 bg-white border-b border-border-gray px-8 flex items-center justify-between gap-4 shrink-0"></header>
+
+      <!-- MAIN WORKSPACE -->
+      <main class="p-8 flex flex-col gap-6">
+        <!-- 2. CRITICAL ALERTS BANNER (Hiện khi Gas Station ETH < ngưỡng an toàn) -->
+        <div id="critical-alert-banner" role="alert" class="hidden bg-white border border-error rounded-card px-6 py-4 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-9 h-9 rounded bg-light-gray flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px] text-error">warning</span>
+            </div>
+            <div class="flex flex-col">
+              <p id="alert-title" class="text-[15px] font-semibold text-dark-gray">
+                Critical Alert: Gas Station ETH balance is below the safe threshold.
+              </p>
+              <p class="text-[13px] text-medium-gray">
+                Auto-Sweep Workers will pause ERC-20 consolidation sweeps until the Gas Station wallet is replenished.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="copyGasStation()" class="inline-flex items-center justify-center px-4 py-2 bg-error text-on-error rounded hover:opacity-90 text-sm font-semibold">
+              Copy Gas Station Address
+            </button>
+            <button onclick="document.getElementById('critical-alert-banner').classList.add('hidden')" type="button" aria-label="Dismiss" class="inline-flex items-center justify-center w-9 h-9 text-medium-gray hover:text-dark-gray hover:bg-light-gray rounded">
+              <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. KPI SUMMARY CARDS (4 cột giống hệt Stitch) -->
+        <section aria-label="Key Infrastructure Metrics" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
+          <!-- KPI 1: Gas Station Balance -->
+          <article class="h-full bg-white border border-border-gray rounded-card p-6 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-medium text-slate-blue">Gas Station Balance</span>
+              <span id="kpi-gas-icon" class="material-symbols-outlined text-[20px] text-primary">local_gas_station</span>
+            </div>
+            <p id="kpi-gas" class="text-[28px] leading-9 font-semibold text-navy-blue tabular-nums">- ETH</p>
+            <p id="kpi-gas-sub" class="text-xs font-semibold tabular-nums text-medium-gray">Checking Sepolia balance...</p>
+          </article>
+
+          <!-- KPI 2: Pending Auto-Sweep -->
+          <article class="h-full bg-white border border-border-gray rounded-card p-6 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-medium text-slate-blue">Pending Auto-Sweep</span>
+              <span class="material-symbols-outlined text-[20px] text-primary">sync</span>
+            </div>
+            <p id="kpi-sweep" class="text-[28px] leading-9 font-semibold text-navy-blue tabular-nums">0.00 mUSDC</p>
+            <p id="kpi-sweep-sub" class="text-xs text-medium-gray tabular-nums">0 HD deposit addresses queued</p>
+          </article>
+
+          <!-- KPI 3: Confirmed Volume & Treasury -->
+          <article class="h-full bg-white border border-border-gray rounded-card p-6 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-medium text-slate-blue">Confirmed Volume</span>
+              <span class="material-symbols-outlined text-[20px] text-success">paid</span>
+            </div>
+            <p id="kpi-volume" class="text-[28px] leading-9 font-semibold text-navy-blue tabular-nums">$0.00</p>
+            <p id="kpi-volume-sub" class="text-xs text-success font-semibold tabular-nums">0 settlements • 40-block finality</p>
+          </article>
+
+          <!-- KPI 4: RPC & Watcher Latency -->
+          <article class="h-full bg-white border border-border-gray rounded-card p-6 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-medium text-slate-blue">RPC &amp; Watcher Latency</span>
+              <span class="material-symbols-outlined text-[20px] text-primary">dns</span>
+            </div>
+            <p id="kpi-latency" class="text-[28px] leading-9 font-semibold text-navy-blue tabular-nums">- ms</p>
+            <p id="kpi-latency-sub" class="text-xs text-medium-gray tabular-nums">Sepolia RPC • Checking...</p>
+          </article>
+        </section>
+
+        <!-- 4. SYSTEM HEALTH & HD WALLET OVERVIEW -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          <!-- Left 2/3: System Health & Worker Monitoring -->
+          <article class="lg:col-span-2 h-full bg-white border border-border-gray rounded-card p-6 flex flex-col gap-4">
+            <header class="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-border-gray">
+              <div class="flex flex-col gap-1">
+                <h2 class="text-xl font-semibold text-navy-blue">System Health &amp; Worker Monitoring</h2>
+                <p class="text-[13px] text-medium-gray">Real-time Node.js Event Watchers, Auto-Sweep Workers, and RPC health</p>
+              </div>
+              <button onclick="triggerFirstPaidSweep()" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-on-primary hover:bg-primary-hover rounded transition-colors text-[15px] font-semibold">
+                <span class="material-symbols-outlined text-[20px]">sync</span>
+                <span>Trigger Manual Sweep</span>
+              </button>
+            </header>
+
+            <div id="workers-list" class="flex flex-col divide-y divide-border-gray"></div>
+          </article>
+
+          <!-- Right 1/3: HD Wallet & Treasury -->
+          <article class="h-full bg-white border border-border-gray rounded-card p-6 flex flex-col justify-between gap-4">
+            <header class="pb-3 border-b border-border-gray flex flex-col gap-1">
+              <h2 class="text-xl font-semibold text-navy-blue">HD Wallet &amp; Treasury</h2>
+              <p class="text-[13px] text-medium-gray">BIP-44 derivation &amp; vault routing</p>
+            </header>
+
+            <dl class="flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-2">
+                <dt class="text-sm text-slate-blue">Active Deposit Paths</dt>
+                <dd id="hd-paths" class="text-[15px] font-semibold text-dark-gray tabular-nums">-</dd>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <dt class="text-sm text-slate-blue">Gas Station Wallet</dt>
+                <dd id="hd-gas-addr" class="text-[13px] font-semibold text-navy-blue font-mono tabular-nums">-</dd>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <dt class="text-sm text-slate-blue">Cold Vault Treasury</dt>
+                <dd id="hd-treasury-addr" class="text-[13px] font-semibold text-navy-blue font-mono tabular-nums">-</dd>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <dt class="text-sm text-slate-blue">Treasury mUSDC Balance</dt>
+                <dd id="hd-treasury-bal" class="text-[15px] font-semibold text-primary tabular-nums">- mUSDC</dd>
+              </div>
+            </dl>
+
+            <div class="pt-3 border-t border-border-gray flex items-center justify-between">
+              <span class="text-xs text-medium-gray">ERC-20 Gateways: mUSDC</span>
+              <a href="/payment-gateway.html" class="text-sm font-semibold text-primary hover:text-primary-hover">Configure →</a>
+            </div>
+          </article>
+        </section>
+
+        <!-- 5. RECENT ON-CHAIN ERC-20 TRANSACTIONS -->
+        <section class="bg-white border border-border-gray rounded-card overflow-hidden">
+          <header class="px-6 py-4 border-b border-border-gray flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <h2 class="text-xl font-semibold text-navy-blue">Recent On-Chain ERC-20 Transactions</h2>
+              <p class="text-[13px] text-medium-gray">Live stablecoin course settlements &amp; confirmation progress</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="search-input" type="text" placeholder="Search Order, Wallet, TxHash..." class="rounded border-border-gray text-sm px-3 py-1.5 w-60" />
+              <select id="status-filter" class="rounded border-border-gray text-sm px-3 py-1.5">
+                <option value="">All Status</option>
+                <option value="Active">Active</option>
+                <option value="Confirming">Confirming</option>
+                <option value="Paid">Paid</option>
+                <option value="Swept">Swept</option>
+                <option value="Exception">Exception</option>
+              </select>
+              <button onclick="loadLogs()" class="px-3.5 py-1.5 rounded bg-primary text-white text-sm font-semibold hover:bg-primary-hover">Filter</button>
+            </div>
+          </header>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-ice-blue border-b border-border-gray">
+                  <th class="px-6 py-2.5 text-xs font-semibold text-navy-blue uppercase">Tx Hash</th>
+                  <th class="px-6 py-2.5 text-xs font-semibold text-navy-blue uppercase">Amount</th>
+                  <th class="px-6 py-2.5 text-xs font-semibold text-navy-blue uppercase">Course Order</th>
+                  <th class="px-6 py-2.5 text-xs font-semibold text-navy-blue uppercase">Confirmations</th>
+                  <th class="px-6 py-2.5 text-xs font-semibold text-navy-blue uppercase">Status</th>
+                  <th class="px-6 py-2.5 text-xs font-semibold text-navy-blue uppercase text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="logs-tbody" class="divide-y divide-border-gray"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Breakdown Modal (FR_T_010) -->
+  <div id="detail-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-card border border-border-gray max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-border-gray pb-3">
+        <h3 class="text-lg font-bold text-navy-blue">Transaction Breakdown</h3>
+        <button onclick="document.getElementById('detail-modal').classList.add('hidden')" class="text-slate-blue hover:text-dark-gray">✕</button>
+      </div>
+      <div id="detail-body" class="text-sm space-y-2"></div>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    requireTechnicianAuth();
+    renderShell("dashboard", "Blockchain Monitoring Dashboard", "");
+
+    let etherscanBase = "https://sepolia.etherscan.io";
+    let currentGasStationAddr = "";
+    let cachedLogs = [];
+
+    function copyGasStation() {
+      if (!currentGasStationAddr) return;
+      navigator.clipboard.writeText(currentGasStationAddr);
+      alert("Copied Gas Station Address: " + currentGasStationAddr);
+    }
+
+    async function loadOverview() {
+      const t0 = performance.now();
+      const data = await apiFetch("/api/technician/overview");
+      const latency = Math.round(performance.now() - t0);
+      etherscanBase = data.etherscanBaseUrl;
+      currentGasStationAddr = data.gasStation.address;
+
+      // Top header network pill
+      const hdrText = document.getElementById("hdr-net-text");
+      const hdrDot = document.getElementById("hdr-net-dot");
+      if (hdrText) hdrText.textContent = `${data.network} • Block #${Number(data.latestBlock || 0).toLocaleString()}`;
+      if (hdrDot) hdrDot.className = `w-2 h-2 rounded-full shrink-0 ${data.rpcOnline ? "bg-success" : "bg-error"}`;
+
+      // Critical Alert Banner
+      const alertBanner = document.getElementById("critical-alert-banner");
+      if (data.gasStation.isLow) {
+        document.getElementById("alert-title").innerHTML =
+          `Critical Alert: Gas Station ETH balance (<span class="tabular-nums text-error">${data.gasStation.balanceEth.toFixed(5)} ETH</span>) is below the <span class="tabular-nums">${data.gasStation.lowThresholdEth.toFixed(3)} ETH</span> safe threshold.`;
+        alertBanner.classList.remove("hidden");
+      } else {
+        alertBanner.classList.add("hidden");
+      }
+
+      // KPI 1: Gas Station
+      document.getElementById("kpi-gas").textContent = `${data.gasStation.balanceEth.toFixed(5)} ETH`;
+      const gasSub = document.getElementById("kpi-gas-sub");
+      const gasIcon = document.getElementById("kpi-gas-icon");
+      if (data.gasStation.isLow) {
+        gasSub.textContent = `Below ${data.gasStation.lowThresholdEth.toFixed(3)} ETH safe floor`;
+        gasSub.className = "text-xs font-semibold tabular-nums text-error";
+        gasIcon.className = "material-symbols-outlined text-[20px] text-error";
+      } else {
+        gasSub.textContent = `Healthy (floor ${data.gasStation.lowThresholdEth.toFixed(3)} ETH)`;
+        gasSub.className = "text-xs font-semibold tabular-nums text-success";
+        gasIcon.className = "material-symbols-outlined text-[20px] text-success";
+      }
+
+      // KPI 4: Latency
+      document.getElementById("kpi-latency").textContent = `${latency} ms`;
+      document.getElementById("kpi-latency-sub").textContent = `${data.network} • ${data.rpcOnline ? "RPC Connected" : "RPC Offline"}`;
+
+      // HD Wallet & Treasury Right Card
+      document.getElementById("hd-gas-addr").textContent = shortAddr(data.gasStation.address);
+      document.getElementById("hd-treasury-addr").textContent = shortAddr(data.treasury.address);
+      document.getElementById("hd-treasury-bal").textContent = `${data.treasury.balanceUsdc.toLocaleString()} mUSDC`;
+
+      // Workers List (Left 2/3)
+      const priorityServices = ["Event_Watcher", "Auto_Sweep_Worker", "RPC_Node_Primary"];
+      const picked = data.monitors.filter((m) => priorityServices.includes(m.service_name));
+      const list = picked.length ? picked : data.monitors.slice(0, 3);
+
+      document.getElementById("workers-list").innerHTML = list
+        .map((m) => {
+          const isOk = m.status === "Online";
+          const badgeBg = isOk ? "bg-success text-on-success" : m.status === "Error" ? "bg-error text-on-error" : "bg-warning text-on-warning";
+          const dotColor = isOk ? "bg-success" : m.status === "Error" ? "bg-error" : "bg-warning";
+          const desc =
+            m.service_name === "Event_Watcher"
+              ? `Listening to mUSDC Transfer events on ${data.network}`
+              : m.service_name === "Auto_Sweep_Worker"
+              ? "HD deposit consolidation to Cold Vault Treasury"
+              : "40-block finality verifier & RPC node sync";
+          const rightMeta = m.last_processed_block ? `Block #${Number(m.last_processed_block).toLocaleString()}` : `Heartbeat ${new Date(m.last_heartbeat).toLocaleTimeString()}`;
+
+          return `
+            <div class="py-4 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                <span class="w-2.5 h-2.5 rounded-full ${dotColor} shrink-0"></span>
+                <div class="flex flex-col">
+                  <span class="text-[15px] font-semibold text-dark-gray">${m.service_name.replace(/_/g, " ")}</span>
+                  <span class="text-[13px] text-medium-gray">${desc}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-4 shrink-0">
+                <span class="text-xs text-medium-gray tabular-nums">${rightMeta}</span>
+                <span class="inline-flex items-center px-2.5 py-1 ${badgeBg} rounded-pill text-[11px] font-bold uppercase">${isOk ? "HEALTHY" : m.status}</span>
+              </div>
+            </div>`;
+        })
+        .join("");
+    }
+
+    async function loadLogs() {
+      const q = document.getElementById("search-input").value;
+      const status = document.getElementById("status-filter").value;
+      const data = await apiFetch(`/api/technician/logs?q=${encodeURIComponent(q)}&status=${encodeURIComponent(status)}`);
+      cachedLogs = data.logs || [];
+
+      // Update KPI 2, KPI 3 & Active Paths from live logs
+      const pendingSweep = cachedLogs.filter((r) => r.wallet_status === "Paid");
+      const pendingSum = pendingSweep.reduce((s, r) => s + Number(r.expected_amount || 0), 0);
+      document.getElementById("kpi-sweep").textContent = `${pendingSum.toLocaleString(undefined, { minimumFractionDigits: 2 })} mUSDC`;
+      document.getElementById("kpi-sweep-sub").textContent = `${pendingSweep.length} HD deposit addresses queued`;
+
+      const settled = cachedLogs.filter((r) => r.wallet_status === "Paid" || r.wallet_status === "Swept");
+      const settledSum = settled.reduce((s, r) => s + Number(r.amount_received || r.expected_amount || 0), 0);
+      document.getElementById("kpi-volume").textContent = `$${settledSum.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+      document.getElementById("kpi-volume-sub").textContent = `${settled.length} settlements • 40-block finality`;
+
+      document.getElementById("hd-paths").textContent = cachedLogs.length.toLocaleString();
+
+      document.getElementById("logs-tbody").innerHTML = cachedLogs
+        .map((row) => {
+          const canManualSweep = row.derivation_index >= 10 && row.wallet_status !== "Swept";
+          const displayStatus = row.exception_reason ? "EXCEPTION" : (row.sweep_status === "Completed" || row.wallet_status === "Swept") ? "SWEPT" : row.wallet_status === "Paid" ? "CONFIRMED" : (row.tx_status || row.wallet_status).toUpperCase();
+          const badgeClass =
+            displayStatus === "SWEPT" || displayStatus === "CONFIRMED"
+              ? "bg-success text-on-success"
+              : displayStatus === "EXCEPTION"
+              ? "bg-error text-on-error"
+              : "bg-primary-light text-primary";
+
+          const txHashCell = row.deposit_tx_hash
+            ? `<a href="${etherscanBase}/tx/${row.deposit_tx_hash}" target="_blank" class="text-[13px] font-semibold text-primary hover:underline font-mono tabular-nums">${shortAddr(row.deposit_tx_hash)}</a>`
+            : `<span class="text-xs text-medium-gray font-mono">${shortAddr(row.wallet_address)}</span>`;
+
+          const conf = row.confirmations != null ? `${Math.min(row.confirmations, 40)} / 40 blocks` : "0 / 40 blocks";
+
+          return `
+            <tr class="hover:bg-ice-blue transition-colors">
+              <td class="px-6 py-4">${txHashCell}</td>
+              <td class="px-6 py-4 text-[15px] font-semibold text-dark-gray tabular-nums">${Number(row.amount_received ?? row.expected_amount).toFixed(2)} ${row.token_symbol}</td>
+              <td class="px-6 py-4 text-sm text-slate-blue">${row.order_code} • <span class="font-mono text-xs">#${row.derivation_index}</span></td>
+              <td class="px-6 py-4 text-[13px] text-dark-gray tabular-nums">${conf}</td>
+              <td class="px-6 py-4">
+                <span class="inline-flex items-center px-2.5 py-1 ${badgeClass} rounded-pill text-[11px] font-bold uppercase">${displayStatus}</span>
+              </td>
+              <td class="px-6 py-4 text-right space-x-2">
+                <button onclick='showBreakdown(${JSON.stringify(row)})' class="px-2.5 py-1 rounded border border-border-gray text-xs font-semibold hover:bg-white">Inspect</button>
+                ${canManualSweep ? `<button onclick="triggerManualSweep(${row.wallet_id})" class="px-2.5 py-1 rounded bg-primary text-white text-xs font-semibold">Sweep</button>` : ""}
+              </td>
+            </tr>`;
+        })
+        .join("");
+    }
+
+    function showBreakdown(row) {
+      document.getElementById("detail-body").innerHTML = `
+        <div><b>Order:</b> ${row.order_code}</div>
+        <div><b>HD Wallet (#${row.derivation_index}):</b> <span class="font-mono text-xs">${row.wallet_address}</span></div>
+        <div><b>Deposit Tx:</b> ${row.deposit_tx_hash ? `<a class="text-primary underline font-mono text-xs" target="_blank" href="${etherscanBase}/tx/${row.deposit_tx_hash}">${row.deposit_tx_hash}</a>` : "None"}</div>
+        <div><b>Gas Funding Tx:</b> ${row.gas_tx_hash ? `<a class="text-primary underline font-mono text-xs" target="_blank" href="${etherscanBase}/tx/${row.gas_tx_hash}">${row.gas_tx_hash}</a> (${row.gas_funded_eth} ETH)` : "None"}</div>
+        <div><b>Treasury Sweep Tx:</b> ${row.sweep_tx_hash ? `<a class="text-primary underline font-mono text-xs" target="_blank" href="${etherscanBase}/tx/${row.sweep_tx_hash}">${row.sweep_tx_hash}</a>` : "None"}</div>
+        <div><b>Destination Treasury:</b> <span class="font-mono text-xs">${row.destination_address || "-"}</span></div>
+        ${row.exception_reason ? `<div class="text-error"><b>Exception:</b> ${row.exception_reason}</div>` : ""}
+        ${row.sweep_error ? `<div class="text-error"><b>Sweep Error:</b> ${row.sweep_error}</div>` : ""}
+      `;
+      document.getElementById("detail-modal").classList.remove("hidden");
+    }
+
+    async function triggerManualSweep(walletId) {
+      if (!confirm("Kích hoạt Manual Sweep cho ví đơn hàng này?")) return;
+      try {
+        const res = await apiFetch(`/api/technician/sweep/${walletId}`, { method: "POST" });
+        alert("Manual Sweep hoàn tất! Tx: " + (res.result.sweepTxHash || "Completed"));
+        loadAll();
+      } catch (err) {
+        alert("Lỗi Manual Sweep: " + err.message);
+      }
+    }
+
+    function triggerFirstPaidSweep() {
+      const target = cachedLogs.find((r) => r.derivation_index >= 10 && r.wallet_status === "Paid");
+      if (!target) {
+        alert("Hiện không có ví đơn hàng thật nào đang ở trạng thái Paid (chờ Sweep).");
+        return;
+      }
+      triggerManualSweep(target.wallet_id);
+    }
+
+    function loadAll() {
+      loadOverview();
+      loadLogs();
+    }
+
+    loadAll();
+    setInterval(loadAll, 15000);
+  </script>
+</body>
+</html>

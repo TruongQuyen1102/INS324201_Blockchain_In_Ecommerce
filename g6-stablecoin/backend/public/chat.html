@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat Support — Technician Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#0056D2", "primary-light": "#E3EEFF", "navy-blue": "#002761",
+            "slate-blue": "#48546E", "ice-blue": "#F3F8FF", "border-gray": "#DAE1ED",
+            error: "#D32F2F", "medium-gray": "#757575"
+          },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-ice-blue min-h-screen flex font-sans">
+  <aside id="app-sidebar" class="w-64 bg-white border-r border-border-gray flex flex-col shrink-0"></aside>
+
+  <div class="flex-1 flex flex-col min-w-0 h-screen">
+    <header id="app-topbar" class="h-16 bg-white border-b border-border-gray px-8 flex items-center justify-between shrink-0"></header>
+
+    <!-- [MERGE NOTE]: Chat tự động poll mỗi 3 giây. Khi ghép code Customer/Sales gọi API /api/chat/conversations, tin nhắn mới sẽ hiện ngay tại đây! -->
+    <main class="flex-1 p-6 flex gap-5 min-h-0">
+      <!-- Left: Conversations -->
+      <div class="w-80 bg-white rounded-xl border border-border-gray flex flex-col shrink-0">
+        <div class="p-4 border-b border-border-gray flex items-center justify-between">
+          <h2 class="font-bold text-navy-blue text-sm">Support Threads</h2>
+          <button onclick="createNewThread()" class="px-2.5 py-1 rounded bg-primary text-white text-xs font-bold">+ New</button>
+        </div>
+        <div id="conv-list" class="flex-1 overflow-y-auto divide-y divide-border-gray"></div>
+      </div>
+
+      <!-- Right: Messages -->
+      <div class="flex-1 bg-white rounded-xl border border-border-gray flex flex-col min-w-0">
+        <div class="p-4 border-b border-border-gray flex items-center justify-between">
+          <div>
+            <div id="chat-title" class="font-bold text-navy-blue">Select a conversation</div>
+            <div id="chat-subtitle" class="text-xs text-medium-gray">Auto-refreshing every 3s for Customer & Sales messages</div>
+          </div>
+          <button id="delete-conv-btn" onclick="deleteCurrentConv()" class="hidden px-3 py-1 rounded border border-red-200 text-error text-xs font-bold">Delete Thread</button>
+        </div>
+
+        <div id="msg-list" class="flex-1 overflow-y-auto p-5 space-y-3 bg-ice-blue/30"></div>
+
+        <form id="msg-form" class="p-4 border-t border-border-gray flex items-center gap-2">
+          <input id="msg-image" type="file" accept="image/*" class="text-xs w-44" />
+          <input id="msg-input" type="text" placeholder="Type a message..." class="flex-1 rounded-lg border-border-gray text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-bold">Send</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    const me = requireTechnicianAuth();
+    renderShell("chat", "Chat Support (Customer & Sales)");
+
+    let activeConvId = null;
+
+    async function loadConversations() {
+      const data = await apiFetch("/api/chat/conversations");
+      document.getElementById("conv-list").innerHTML = data.conversations
+        .map((c) => `
+          <div onclick="selectConv(${c.conversation_id}, '${c.customer_name || c.sales_name || "Internal Thread"}', '${c.conversation_type}')"
+            class="p-3.5 cursor-pointer hover:bg-ice-blue ${activeConvId === c.conversation_id ? "bg-primary-light/60" : ""}">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm text-navy-blue">${c.customer_name || "Internal Staff"}</span>
+              <span class="text-[11px] px-1.5 py-0.5 rounded bg-ice-blue text-primary font-bold">${c.status}</span>
+            </div>
+            <div class="text-xs text-slate-blue truncate mt-1">${c.last_message || "No messages yet"}</div>
+          </div>`)
+        .join("");
+    }
+
+    async function selectConv(id, title, type) {
+      activeConvId = id;
+      document.getElementById("chat-title").textContent = `${title} (#${id})`;
+      document.getElementById("chat-subtitle").textContent = `Type: ${type}`;
+      document.getElementById("delete-conv-btn").classList.remove("hidden");
+      await loadConversations();
+      await loadMessages();
+    }
+
+    async function loadMessages() {
+      if (!activeConvId) return;
+      const data = await apiFetch(`/api/chat/conversations/${activeConvId}/messages`);
+      document.getElementById("msg-list").innerHTML = data.messages
+        .map((m) => {
+          const isMe = m.sender_id === me.user_id;
+          return `
+            <div class="flex ${isMe ? "justify-end" : "justify-start"}">
+              <div class="max-w-md rounded-xl px-4 py-2.5 text-sm ${isMe ? "bg-primary text-white" : "bg-white border border-border-gray text-navy-blue"}">
+                <div class="text-[11px] opacity-75 font-semibold mb-0.5">${m.sender_name} (${m.sender_role})</div>
+                <div>${m.content}</div>
+                ${m.image_url ? `<img src="${m.image_url}" class="mt-2 rounded-lg max-h-48 border" />` : ""}
+              </div>
+            </div>`;
+        })
+        .join("");
+    }
+
+    async function createNewThread() {
+      const msg = prompt("Nhập tin nhắn mở đầu hội thoại mới:");
+      if (!msg) return;
+      const res = await apiFetch("/api/chat/conversations", {
+        method: "POST",
+        body: JSON.stringify({ conversation_type: "Internal", initial_message: msg }),
+      });
+      await selectConv(res.conversation_id, "New Thread", "Internal");
+    }
+
+    async function deleteCurrentConv() {
+      if (!activeConvId || !confirm("Xóa hội thoại này?")) return;
+      await apiFetch(`/api/chat/conversations/${activeConvId}`, { method: "DELETE" });
+      activeConvId = null;
+      document.getElementById("msg-list").innerHTML = "";
+      document.getElementById("delete-conv-btn").classList.add("hidden");
+      loadConversations();
+    }
+
+    document.getElementById("msg-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeConvId) return alert("Hãy chọn 1 hội thoại trước.");
+      const fd = new FormData();
+      fd.append("content", document.getElementById("msg-input").value);
+      const file = document.getElementById("msg-image").files[0];
+      if (file) fd.append("image", file);
+      await apiFetch(`/api/chat/conversations/${activeConvId}/messages`, { method: "POST", body: fd });
+      document.getElementById("msg-input").value = "";
+      document.getElementById("msg-image").value = "";
+      loadMessages();
+    });
+
+    loadConversations();
+    setInterval(() => {
+      loadConversations();
+      if (activeConvId) loadMessages();
+    }, 3000);
+  </script>
+</body>
+</html>

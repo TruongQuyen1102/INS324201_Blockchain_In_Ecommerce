@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notifications — Technician Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#0056D2", "primary-light": "#E3EEFF", "navy-blue": "#002761",
+            "slate-blue": "#48546E", "ice-blue": "#F3F8FF", "border-gray": "#DAE1ED",
+            warning: "#F28100", error: "#D32F2F", "medium-gray": "#757575"
+          },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-ice-blue min-h-screen flex font-sans">
+  <aside id="app-sidebar" class="w-64 bg-white border-r border-border-gray flex flex-col shrink-0"></aside>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <header id="app-topbar" class="h-16 bg-white border-b border-border-gray px-8 flex items-center justify-between"></header>
+
+    <main class="p-8">
+      <div class="bg-white rounded-xl border border-border-gray p-6 space-y-3" id="notif-list"></div>
+    </main>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    requireTechnicianAuth();
+    renderShell("notifications", "System Alerts & Notifications");
+
+    async function loadNotifications() {
+      const data = await apiFetch("/api/technician/notifications");
+      document.getElementById("notif-list").innerHTML = data.notifications.length
+        ? data.notifications
+            .map((n) => `
+              <div class="p-4 rounded-xl border ${n.is_read ? "border-border-gray bg-white" : "border-primary/40 bg-ice-blue"} flex items-start justify-between gap-4">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold ${n.type === "System_Alert" ? "bg-red-100 text-error" : "bg-primary-light text-primary"}">${n.type}</span>
+                    <span class="font-bold text-navy-blue text-sm">${n.title}</span>
+                    ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-primary"></span>' : ""}
+                  </div>
+                  <p class="text-sm text-slate-blue mt-1">${n.content}</p>
+                  <div class="text-xs text-medium-gray mt-1">${new Date(n.created_at).toLocaleString()}</div>
+                </div>
+                <button onclick="toggleRead(${n.notification_id}, ${!n.is_read})"
+                  class="px-3 py-1.5 rounded-lg border border-border-gray text-xs font-semibold hover:bg-ice-blue shrink-0">
+                  ${n.is_read ? "Mark Unread" : "Mark Read"}
+                </button>
+              </div>`)
+            .join("")
+        : '<div class="text-sm text-medium-gray">No notifications yet.</div>';
+    }
+
+    async function toggleRead(id, nextState) {
+      await apiFetch(`/api/technician/notifications/${id}/read`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_read: nextState }),
+      });
+      loadNotifications();
+    }
+
+    loadNotifications();
+  </script>
+</body>
+</html>

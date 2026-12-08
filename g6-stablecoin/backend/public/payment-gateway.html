@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Gateway Management — Course Technician Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#0056D2",
+            "on-primary": "#FFFFFF",
+            "primary-hover": "#0048B0",
+            "primary-light": "#E3EEFF",
+            "navy-blue": "#002761",
+            "slate-blue": "#48546E",
+            "ice-blue": "#F3F8FF",
+            "light-gray": "#F5F5F5",
+            "border-gray": "#DAE1ED",
+            "medium-gray": "#757575",
+            "dark-gray": "#1F1F1F",
+            success: "#1B8057",
+            warning: "#F28100",
+            error: "#D32F2F",
+          },
+          fontFamily: { sans: ['"Source Sans 3"', "sans-serif"] },
+          borderRadius: { pill: "6px", card: "12px" },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "Source Sans 3", sans-serif; color: #1F1F1F; background-color: #F3F8FF; }
+    .material-symbols-outlined { font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .toggle-checkbox:checked { right: 0; border-color: #1B8057; }
+    .toggle-checkbox:checked + .toggle-label { background-color: #1B8057; }
+  </style>
+</head>
+<body class="bg-ice-blue text-dark-gray antialiased">
+  <div class="flex min-h-screen w-full">
+    <!-- Left Sidebar (shared via common.js) -->
+    <aside id="app-sidebar" class="w-64 bg-white border-r border-border-gray flex flex-col justify-between shrink-0 fixed top-0 bottom-0 left-0 z-30"></aside>
+
+    <!-- Main Wrapper -->
+    <div class="flex-1 flex flex-col min-w-0 pl-64">
+      <!-- Top Bar (shared via common.js) -->
+      <header id="app-topbar" class="h-20 bg-white border-b border-border-gray px-8 flex items-center justify-between sticky top-0 z-20"></header>
+
+      <!-- Working Area -->
+      <main class="flex-1 p-8 max-w-6xl w-full mx-auto space-y-8">
+        <!-- Toast / Feedback Banner -->
+        <div id="gw-toast" class="hidden rounded-card px-4 py-3 text-sm font-semibold border flex items-center justify-between"></div>
+
+        <!-- ========================================================= -->
+        <!-- CARD 1: Stablecoin (ERC-20) Gateway                       -->
+        <!-- ========================================================= -->
+        <section class="bg-white border border-border-gray rounded-card shadow-sm overflow-hidden">
+          <div class="px-6 py-5 border-b border-border-gray flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-primary-light text-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]">currency_exchange</span>
+              </div>
+              <div>
+                <h2 class="text-lg font-bold text-navy-blue">Stablecoin (ERC-20) Gateway</h2>
+                <p class="text-xs text-medium-gray">Configure Ethereum Sepolia settlement treasury, gas station, and auto-sweep rules.</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <!-- Master Enable/Disable Switch -->
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none pr-2 border-r border-border-gray">
+                <span id="stablecoin-status-label" class="text-xs font-bold uppercase tracking-wider text-success">Enabled</span>
+                <div class="relative inline-block w-11 h-6 align-middle select-none">
+                  <input id="stablecoin-master-toggle" type="checkbox" class="sr-only peer" checked onchange="toggleGatewayMethod('stablecoin')" />
+                  <div class="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-success transition-colors"></div>
+                  <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
+                </div>
+              </label>
+
+              <button type="button" onclick="resetStablecoinForm()" class="px-3.5 py-2 text-xs font-semibold text-slate-blue bg-white border border-border-gray rounded-pill hover:bg-light-gray transition-colors">
+                Cancel
+              </button>
+              <button type="button" onclick="saveStablecoinConfig()" class="px-4 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded-pill transition-colors inline-flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px]">save</span>
+                <span>Save Config</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <!-- Master Vault Treasury Address -->
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Master Vault Treasury Address</label>
+                <div class="flex items-center gap-2">
+                  <input id="sc-treasury-address" type="text" placeholder="0x..." class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                  <button type="button" onclick="copyField('sc-treasury-address')" title="Copy address" class="p-2.5 border border-border-gray rounded-lg text-slate-blue hover:bg-ice-blue hover:text-primary shrink-0">
+                    <span class="material-symbols-outlined text-[18px]">content_copy</span>
+                  </button>
+                </div>
+                <div id="sc-treasury-reason-wrap" class="hidden mt-2">
+                  <input id="sc-treasury-reason" type="text" placeholder="Audit reason for Treasury address change (min 5 chars)..." class="w-full px-3 py-2 text-xs bg-ice-blue border border-primary/40 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                </div>
+              </div>
+
+              <!-- Gas Station Wallet -->
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue">Gas Station Wallet</label>
+                  <span id="sc-gas-eth-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[11px] font-bold bg-ice-blue text-primary tabular-nums">
+                    -- ETH
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input id="sc-gas-address" type="text" readonly class="w-full px-3.5 py-2.5 text-sm font-mono bg-light-gray text-slate-blue border border-border-gray rounded-lg cursor-default" />
+                  <button type="button" onclick="copyField('sc-gas-address')" title="Copy address" class="p-2.5 border border-border-gray rounded-lg text-slate-blue hover:bg-ice-blue hover:text-primary shrink-0">
+                    <span class="material-symbols-outlined text-[18px]">content_copy</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Minimum Auto-Sweep Threshold -->
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Minimum Auto-Sweep Threshold</label>
+                <div class="relative">
+                  <input id="sc-min-sweep" type="number" min="1" step="0.5" value="10" class="w-full pl-3.5 pr-16 py-2.5 text-sm font-semibold tabular-nums border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                  <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-medium-gray">USDC</span>
+                </div>
+              </div>
+
+              <!-- Required Finality Confirmations -->
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Required Finality Confirmations</label>
+                <div class="relative">
+                  <input id="sc-confirmations" type="number" min="1" max="64" value="2" class="w-full pl-3.5 pr-16 py-2.5 text-sm font-semibold tabular-nums border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                  <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-medium-gray">Blocks</span>
+                </div>
+              </div>
+
+              <!-- Primary RPC WebSocket Endpoint -->
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Primary RPC WebSocket Endpoint</label>
+                <input id="sc-rpc-ws" type="text" placeholder="wss://ethereum-sepolia-rpc.publicnode.com" class="w-full px-3.5 py-2.5 text-sm font-mono border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+              </div>
+
+              <!-- BIP-44 HD Derivation Path (locked) -->
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">BIP-44 HD Derivation Path</label>
+                <div class="relative">
+                  <input id="sc-hd-path" type="text" readonly value="m/44'/60'/0'/0/{index}" class="w-full pl-3.5 pr-10 py-2.5 text-sm font-mono bg-light-gray text-medium-gray border border-border-gray rounded-lg cursor-not-allowed" />
+                  <span class="material-symbols-outlined text-[18px] text-medium-gray absolute right-3 top-1/2 -translate-y-1/2">lock</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Supported Tokens Info Bar -->
+            <div class="bg-ice-blue border border-border-gray rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2 text-xs font-semibold text-navy-blue">
+                <span class="material-symbols-outlined text-[18px] text-primary">verified</span>
+                <span>Supported Tokens (Ethereum Sepolia):</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-border-gray rounded-pill text-xs font-bold text-navy-blue">
+                  <span class="w-2 h-2 rounded-full bg-primary"></span>
+                  USDC (MockUSDC)
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-border-gray rounded-pill text-xs font-bold text-navy-blue">
+                  <span class="w-2 h-2 rounded-full bg-success"></span>
+                  USDT (ERC-20)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-6 py-4 bg-light-gray/60 border-t border-border-gray flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 text-xs text-medium-gray">
+              <span>Config Source: <strong id="sc-config-source" class="text-navy-blue">Loading...</strong></span>
+              <button type="button" onclick="openAuditModal()" class="text-primary font-semibold hover:underline inline-flex items-center gap-1">
+                <span class="material-symbols-outlined text-[15px]">history</span>
+                <span>View Treasury Audit Logs</span>
+              </button>
+            </div>
+            <button type="button" onclick="openManualSweepModal()" class="px-4 py-2 text-xs font-semibold text-navy-blue bg-white border border-border-gray hover:bg-ice-blue hover:border-primary rounded-pill transition-colors inline-flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-primary">cleaning_services</span>
+              <span>Trigger Manual Sweep</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- CARD 2: VietQR Bank Transfer Configuration                -->
+        <!-- ========================================================= -->
+        <section class="bg-white border border-border-gray rounded-card shadow-sm overflow-hidden">
+          <div class="px-6 py-5 border-b border-border-gray flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-primary-light text-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]">qr_code_2</span>
+              </div>
+              <div>
+                <h2 class="text-lg font-bold text-navy-blue">VietQR Bank Transfer Configuration</h2>
+                <p class="text-xs text-medium-gray">Manage beneficiary bank account details and official VietQR code displayed on customer checkout.</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none pr-2 border-r border-border-gray">
+                <span id="vietqr-status-label" class="text-xs font-bold uppercase tracking-wider text-success">Enabled</span>
+                <div class="relative inline-block w-11 h-6 align-middle select-none">
+                  <input id="vietqr-master-toggle" type="checkbox" class="sr-only peer" checked onchange="toggleGatewayMethod('vietqr')" />
+                  <div class="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-success transition-colors"></div>
+                  <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
+                </div>
+              </label>
+
+              <button type="button" onclick="resetVietqrForm()" class="px-3.5 py-2 text-xs font-semibold text-slate-blue bg-white border border-border-gray rounded-pill hover:bg-light-gray transition-colors">
+                Cancel
+              </button>
+              <button type="button" onclick="saveVietqrConfig()" class="px-4 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded-pill transition-colors inline-flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px]">save</span>
+                <span>Save Config</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <!-- Left 8 columns: Bank fields -->
+              <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Beneficiary Bank Name</label>
+                  <select id="vq-bank-name" onchange="syncBankBin()" class="w-full px-3.5 py-2.5 text-sm border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white">
+                    <option value="Vietcombank">Vietcombank (VCB)</option>
+                    <option value="Techcombank">Techcombank (TCB)</option>
+                    <option value="MB Bank">MB Bank (MB)</option>
+                    <option value="ACB">Asia Commercial Bank (ACB)</option>
+                    <option value="BIDV">BIDV</option>
+                    <option value="VietinBank">VietinBank (CTG)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Bank BIN Code</label>
+                  <input id="vq-bank-bin" type="text" readonly value="970436" class="w-full px-3.5 py-2.5 text-sm font-mono bg-light-gray text-slate-blue border border-border-gray rounded-lg cursor-default" />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Bank Account Number</label>
+                  <div class="flex items-center gap-2">
+                    <input id="vq-account-no" type="text" placeholder="1029384756" class="w-full px-3.5 py-2.5 text-sm font-mono border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                    <button type="button" onclick="copyField('vq-account-no')" title="Copy account number" class="p-2.5 border border-border-gray rounded-lg text-slate-blue hover:bg-ice-blue hover:text-primary shrink-0">
+                      <span class="material-symbols-outlined text-[18px]">content_copy</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Account Holder Name</label>
+                  <input id="vq-account-holder" type="text" placeholder="NGUYEN VAN A" class="w-full px-3.5 py-2.5 text-sm uppercase font-semibold border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                </div>
+
+                <div class="md:col-span-2">
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-slate-blue mb-1.5">Transfer Memo Format</label>
+                  <input id="vq-memo-format" type="text" placeholder="COURSE {order_id}" class="w-full px-3.5 py-2.5 text-sm font-mono border border-border-gray rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary" />
+                  <p class="text-[11px] text-medium-gray mt-1">Customer Checkout automatically replaces <code>{order_id}</code> and updates QR image in real time.</p>
+                </div>
+              </div>
+
+              <!-- Right 4 columns: Official VietQR Image -->
+              <div class="lg:col-span-4 bg-ice-blue border border-border-gray rounded-card p-4 flex flex-col items-center text-center">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-blue mb-3">Official VietQR Image</span>
+                <div class="w-44 h-44 bg-white border border-border-gray rounded-lg flex items-center justify-center overflow-hidden mb-3">
+                  <img id="vq-qr-preview" src="" alt="VietQR Preview" class="hidden w-full h-full object-contain p-1.5" />
+                  <div id="vq-qr-placeholder" class="flex flex-col items-center gap-1 text-medium-gray px-3">
+                    <span class="material-symbols-outlined text-[36px] text-border-gray">qr_code_2</span>
+                    <span class="text-xs">No QR image uploaded</span>
+                  </div>
+                </div>
+
+                <input id="vq-qr-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" onchange="handleQrFileChange(event)" />
+                <div class="flex items-center gap-2 w-full">
+                  <button type="button" onclick="document.getElementById('vq-qr-file').click()" class="flex-1 px-3 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded-pill transition-colors inline-flex items-center justify-center gap-1">
+                    <span class="material-symbols-outlined text-[15px]">upload</span>
+                    <span>Upload / Replace QR</span>
+                  </button>
+                  <button type="button" onclick="removeQrImage()" class="px-3 py-2 text-xs font-semibold text-error bg-white border border-red-200 hover:bg-red-50 rounded-pill transition-colors">
+                    Remove
+                  </button>
+                </div>
+                <span class="text-[11px] text-medium-gray mt-2">PNG, JPG or SVG • Max 2MB</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Treasury Audit Logs Modal -->
+  <div id="audit-modal" class="hidden fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-card w-full max-w-3xl p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-border-gray pb-3">
+        <h3 class="text-lg font-bold text-navy-blue">Treasury Change Audit Logs</h3>
+        <button type="button" onclick="document.getElementById('audit-modal').classList.add('hidden')" class="text-medium-gray hover:text-dark-gray">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="overflow-x-auto max-h-80">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-border-gray text-xs uppercase text-medium-gray">
+              <th class="py-2 pr-3">Time</th>
+              <th class="py-2 pr-3">Changed By</th>
+              <th class="py-2 pr-3">Old Address</th>
+              <th class="py-2 pr-3">New Address</th>
+              <th class="py-2">Reason</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody" class="divide-y divide-border-gray"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Sweep Modal -->
+  <div id="sweep-modal" class="hidden fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-card w-full max-w-lg p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-border-gray pb-3">
+        <h3 class="text-lg font-bold text-navy-blue">Trigger Manual Sweep</h3>
+        <button type="button" onclick="document.getElementById('sweep-modal').classList.add('hidden')" class="text-medium-gray hover:text-dark-gray">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <p class="text-xs text-medium-gray">Select an active HD wallet to immediately sweep its USDC balance to the Master Vault Treasury.</p>
+      <div id="sweep-wallet-list" class="space-y-2 max-h-72 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    renderShell("payment-gateway", "Payment Gateway Management", "");
+
+    const BANK_BINS = {
+      Vietcombank: "970436",
+      Techcombank: "970407",
+      "MB Bank": "970422",
+      ACB: "970416",
+      BIDV: "970418",
+      VietinBank: "970415",
+    };
+
+    let state = {
+      stablecoinMethod: null,
+      vietqrMethod: null,
+      treasuryConfig: null,
+      overview: null,
+      auditLogs: [],
+      qrRemoved: false,
+      qrFileSelected: null,
+    };
+
+    function showToast(msg, type = "success") {
+      const el = document.getElementById("gw-toast");
+      el.className =
+        type === "error"
+          ? "rounded-card px-4 py-3 text-sm font-semibold border bg-red-50 text-error border-red-200 flex items-center justify-between"
+          : "rounded-card px-4 py-3 text-sm font-semibold border bg-green-50 text-success border-green-200 flex items-center justify-between";
+      el.innerHTML = `<span>${msg}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="text-xs underline ml-4">Dismiss</button>`;
+      el.classList.remove("hidden");
+    }
+
+    function copyField(inputId) {
+      const val = document.getElementById(inputId).value;
+      if (!val) return;
+      navigator.clipboard.writeText(val);
+      showToast(`Copied: ${val}`);
+    }
+
+    function syncBankBin() {
+      const bank = document.getElementById("vq-bank-name").value;
+      document.getElementById("vq-bank-bin").value = BANK_BINS[bank] || "";
+    }
+
+    function updateToggleLabel(prefix, enabled) {
+      const lbl = document.getElementById(`${prefix}-status-label`);
+      lbl.textContent = enabled ? "Enabled" : "Disabled";
+      lbl.className = enabled
+        ? "text-xs font-bold uppercase tracking-wider text-success"
+        : "text-xs font-bold uppercase tracking-wider text-medium-gray";
+    }
+
+    function setQrPreview(url) {
+      const img = document.getElementById("vq-qr-preview");
+      const ph = document.getElementById("vq-qr-placeholder");
+      if (url) {
+        img.src = url;
+        img.classList.remove("hidden");
+        ph.classList.add("hidden");
+      } else {
+        img.src = "";
+        img.classList.add("hidden");
+        ph.classList.remove("hidden");
+      }
+    }
+
+    function handleQrFileChange(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      state.qrFileSelected = file;
+      state.qrRemoved = false;
+      const reader = new FileReader();
+      reader.onload = (ev) => setQrPreview(ev.target.result);
+      reader.readAsDataURL(file);
+    }
+
+    function removeQrImage() {
+      state.qrFileSelected = null;
+      state.qrRemoved = true;
+      document.getElementById("vq-qr-file").value = "";
+      setQrPreview("");
+    }
+
+    document.getElementById("sc-treasury-address").addEventListener("input", (e) => {
+      const orig = state.treasuryConfig?.treasury_address || "";
+      const changed = e.target.value.trim().toLowerCase() !== orig.toLowerCase();
+      document.getElementById("sc-treasury-reason-wrap").classList.toggle("hidden", !changed);
+    });
+
+    function populateForms() {
+      // Stablecoin card
+      const sc = state.stablecoinMethod || {};
+      const scCfg = sc.config_details || {};
+      const t = state.treasuryConfig || {};
+      const gas = state.overview?.gasStation || {};
+
+      document.getElementById("stablecoin-master-toggle").checked = Boolean(sc.is_enabled ?? true);
+      updateToggleLabel("stablecoin", Boolean(sc.is_enabled ?? true));
+
+      document.getElementById("sc-treasury-address").value = t.treasury_address || "";
+      document.getElementById("sc-treasury-reason").value = "";
+      document.getElementById("sc-treasury-reason-wrap").classList.add("hidden");
+
+      document.getElementById("sc-gas-address").value = t.gas_station_address || gas.address || "";
+      document.getElementById("sc-gas-eth-badge").textContent =
+        gas.balanceEth !== undefined ? `${Number(gas.balanceEth).toFixed(4)} ETH` : "-- ETH";
+
+      document.getElementById("sc-min-sweep").value = scCfg.min_sweep_usdc ?? 10;
+      document.getElementById("sc-confirmations").value = scCfg.confirmations ?? 2;
+      document.getElementById("sc-rpc-ws").value = scCfg.rpc_ws_endpoint || "wss://ethereum-sepolia-rpc.publicnode.com";
+      document.getElementById("sc-config-source").textContent = t.config_source || "Database";
+
+      // VietQR card
+      const vq = state.vietqrMethod || {};
+      const vqCfg = vq.config_details || {};
+      document.getElementById("vietqr-master-toggle").checked = Boolean(vq.is_enabled ?? true);
+      updateToggleLabel("vietqr", Boolean(vq.is_enabled ?? true));
+
+      const bankSelect = document.getElementById("vq-bank-name");
+      if (vqCfg.bank_name && BANK_BINS[vqCfg.bank_name]) {
+        bankSelect.value = vqCfg.bank_name;
+      }
+      syncBankBin();
+      document.getElementById("vq-account-no").value = vqCfg.account_no || "";
+      document.getElementById("vq-account-holder").value = vqCfg.account_holder || "";
+      document.getElementById("vq-memo-format").value = vqCfg.memo_format || "COURSE {order_id}";
+
+      state.qrFileSelected = null;
+      state.qrRemoved = false;
+      setQrPreview(vqCfg.qr_image_url || "");
+    }
+
+    function resetStablecoinForm() {
+      populateForms();
+      showToast("Reverted unsaved Stablecoin Gateway changes.");
+    }
+
+    function resetVietqrForm() {
+      populateForms();
+      showToast("Reverted unsaved VietQR changes.");
+    }
+
+    async function loadGatewayData() {
+      try {
+        const [pmRes, trRes, ovRes] = await Promise.all([
+          apiFetch("/api/technician/payment-methods"),
+          apiFetch("/api/technician/treasury"),
+          apiFetch("/api/technician/overview"),
+        ]);
+
+        const methods = pmRes.methods || [];
+        state.stablecoinMethod = methods.find((m) => m.method_code === "STABLECOIN_ERC20") || methods[0];
+        state.vietqrMethod = methods.find((m) => m.method_code === "VIETQR") || methods[1];
+        state.treasuryConfig = trRes.config || {};
+        state.auditLogs = trRes.auditLogs || [];
+        state.overview = ovRes;
+
+        populateForms();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function toggleGatewayMethod(kind) {
+      const method = kind === "stablecoin" ? state.stablecoinMethod : state.vietqrMethod;
+      const checkbox = document.getElementById(`${kind}-master-toggle`);
+      if (!method) return;
+      try {
+        await apiFetch(`/api/technician/payment-methods/${method.method_id}/toggle`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_enabled: checkbox.checked }),
+        });
+        method.is_enabled = checkbox.checked;
+        updateToggleLabel(kind, checkbox.checked);
+        showToast(`${method.method_name} ${checkbox.checked ? "enabled" : "disabled"}.`);
+      } catch (err) {
+        checkbox.checked = !checkbox.checked;
+        showToast(err.message, "error");
+      }
+    }
+
+    async function saveStablecoinConfig() {
+      try {
+        const newTreasury = document.getElementById("sc-treasury-address").value.trim();
+        const origTreasury = state.treasuryConfig?.treasury_address || "";
+        if (newTreasury.toLowerCase() !== origTreasury.toLowerCase()) {
+          const reason = document.getElementById("sc-treasury-reason").value.trim();
+          if (reason.length < 5) {
+            showToast("Please enter an audit reason (min 5 characters) for changing the Treasury address.", "error");
+            return;
+          }
+          await apiFetch("/api/technician/treasury", {
+            method: "PUT",
+            body: JSON.stringify({ new_address: newTreasury, reason }),
+          });
+        }
+
+        if (state.stablecoinMethod) {
+          const fd = new FormData();
+          fd.append(
+            "config_details",
+            JSON.stringify({
+              ...(state.stablecoinMethod.config_details || {}),
+              min_sweep_usdc: Number(document.getElementById("sc-min-sweep").value || 10),
+              confirmations: Number(document.getElementById("sc-confirmations").value || 2),
+              rpc_ws_endpoint: document.getElementById("sc-rpc-ws").value.trim(),
+              hd_path: document.getElementById("sc-hd-path").value,
+            })
+          );
+          await apiFetch(`/api/technician/payment-methods/${state.stablecoinMethod.method_id}/config`, {
+            method: "PUT",
+            body: fd,
+          });
+        }
+
+        await loadGatewayData();
+        showToast("Stablecoin (ERC-20) Gateway configuration saved.");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function saveVietqrConfig() {
+      if (!state.vietqrMethod) return;
+      try {
+        const fd = new FormData();
+        const details = {
+          ...(state.vietqrMethod.config_details || {}),
+          bank_name: document.getElementById("vq-bank-name").value,
+          bank_bin: document.getElementById("vq-bank-bin").value,
+          account_no: document.getElementById("vq-account-no").value.trim(),
+          account_holder: document.getElementById("vq-account-holder").value.trim().toUpperCase(),
+          memo_format: document.getElementById("vq-memo-format").value.trim(),
+        };
+        if (state.qrRemoved) {
+          details.qr_image_url = "";
+        }
+        fd.append("config_details", JSON.stringify(details));
+        if (state.qrFileSelected) {
+          fd.append("qr_image", state.qrFileSelected);
+        }
+
+        await apiFetch(`/api/technician/payment-methods/${state.vietqrMethod.method_id}/config`, {
+          method: "PUT",
+          body: fd,
+        });
+
+        await loadGatewayData();
+        showToast("VietQR Bank Transfer configuration saved & synced to Customer Checkout.");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function openAuditModal() {
+      const tbody = document.getElementById("audit-tbody");
+      tbody.innerHTML =
+        state.auditLogs.length === 0
+          ? '<tr><td colspan="5" class="py-4 text-center text-medium-gray">No audit logs found.</td></tr>'
+          : state.auditLogs
+              .map(
+                (l) => `
+              <tr>
+                <td class="py-2.5 pr-3 text-xs text-medium-gray tabular-nums">${fmtDate(l.created_at)}</td>
+                <td class="py-2.5 pr-3 font-semibold">${l.changed_by_name || "Technician"}</td>
+                <td class="py-2.5 pr-3 font-mono text-xs text-medium-gray">${shortAddr(l.old_address)}</td>
+                <td class="py-2.5 pr-3 font-mono text-xs text-primary font-semibold">${shortAddr(l.new_address)}</td>
+                <td class="py-2.5 text-xs">${l.change_reason || ""}</td>
+              </tr>`
+              )
+              .join("");
+      document.getElementById("audit-modal").classList.remove("hidden");
+    }
+
+    async function openManualSweepModal() {
+      const list = document.getElementById("sweep-wallet-list");
+      list.innerHTML = '<div class="text-xs text-medium-gray py-3">Loading HD wallets...</div>';
+      document.getElementById("sweep-modal").classList.remove("hidden");
+      try {
+        const res = await apiFetch("/api/technician/logs");
+        const wallets = res.wallets || [];
+        if (!wallets.length) {
+          list.innerHTML = '<div class="text-xs text-medium-gray py-3">No HD wallets found.</div>';
+          return;
+        }
+        list.innerHTML = wallets
+          .map(
+            (w) => `
+          <div class="flex items-center justify-between p-3 border border-border-gray rounded-lg bg-ice-blue">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-navy-blue">Wallet #${w.wallet_id} (Order #${w.order_id})</div>
+              <div class="text-[11px] font-mono text-medium-gray truncate">${w.wallet_address}</div>
+            </div>
+            <button type="button" onclick="runManualSweep(${w.wallet_id})" class="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded-pill shrink-0">
+              Sweep Now
+            </button>
+          </div>`
+          )
+          .join("");
+      } catch (err) {
+        list.innerHTML = `<div class="text-xs text-error py-3">${err.message}</div>`;
+      }
+    }
+
+    async function runManualSweep(walletId) {
+      try {
+        const res = await apiFetch(`/api/technician/sweep/${walletId}`, { method: "POST" });
+        document.getElementById("sweep-modal").classList.add("hidden");
+        showToast(res.message || `Manual sweep triggered for Wallet #${walletId}.`);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    loadGatewayData();
+  </script>
+</body>
+</html>
