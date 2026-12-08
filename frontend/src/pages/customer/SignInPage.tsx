@@ -55,7 +55,7 @@ export const SignInPage: React.FC = () => {
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden grid lg:grid-cols-2 bg-white">
       {/* Left Hero Panel (Navy) — sized to fit 100% desktop viewport without zooming out */}
-      <div className="hidden lg:flex flex-col justify-between bg-[#002761] text-white px-8 xl:px-12 py-6 xl:py-8 relative overflow-hidden">
+      <div className="hidden lg:flex flex-col items-center justify-center bg-[#002761] text-white px-8 xl:px-12 py-6 xl:py-8 relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-25 pointer-events-none"
           style={{
@@ -64,68 +64,70 @@ export const SignInPage: React.FC = () => {
           }}
         />
 
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold mb-3">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA]" />
-            Web3 EdTech Platform
-          </div>
-          <h1 className="text-2xl xl:text-3xl font-bold leading-tight mb-2">
-            Welcome Back to
-            <br />
-            Future Learning
-          </h1>
-          <p className="text-xs xl:text-sm text-[#BDD3F5] max-w-sm leading-relaxed">
-            Pick up your courses, track verified on-chain certificates, and unlock new lessons with
-            zero conversion fees.
-          </p>
-        </div>
-
-        {/* Stacked Glass Testimonials */}
-        <div className="relative z-10 my-3 space-y-2 max-w-[390px]">
-          <div className="flex justify-end">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold shadow-md">
-              +15,000 Verified Students
-            </span>
-          </div>
-
-          {TESTIMONIALS.map((t, i) => (
-            <div
-              key={i}
-              className={`${t.offset} rounded-xl bg-[#003E9C]/45 border border-white/15 backdrop-blur-md px-3.5 py-2 shadow-md`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-0.5 text-[#FBBF24]">
-                  {Array.from({ length: 5 }).map((_, idx) => (
-                    <Star key={idx} className="w-2.5 h-2.5 fill-current" />
-                  ))}
-                </div>
-                <span className="text-[10px] text-[#BDD3F5] truncate">{t.author}</span>
-              </div>
-              <p className="text-xs text-white/95 font-medium mt-1 leading-snug">{t.quote}</p>
+        <div className="relative z-10 w-full max-w-[440px] mx-auto h-full flex flex-col justify-between">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold mb-3">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA]" />
+              Web3 EdTech Platform
             </div>
-          ))}
+            <h1 className="text-2xl xl:text-3xl font-bold leading-tight mb-2">
+              Welcome Back to
+              <br />
+              Future Learning
+            </h1>
+            <p className="text-xs xl:text-sm text-[#BDD3F5] leading-relaxed">
+              Pick up your courses, track verified on-chain certificates, and unlock new lessons with
+              zero conversion fees.
+            </p>
+          </div>
 
-          <div className="flex justify-end">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold">
-              <Star className="w-2.5 h-2.5 fill-[#FBBF24] text-[#FBBF24]" />
-              4.9/5 Top Rated
-            </span>
-          </div>
-        </div>
+          {/* Stacked Glass Testimonials */}
+          <div className="my-3 space-y-2 w-full">
+            <div className="flex justify-end">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold shadow-md">
+                +15,000 Verified Students
+              </span>
+            </div>
 
-        {/* Bottom Stats */}
-        <div className="relative z-10 grid grid-cols-3 gap-5 pt-4 border-t border-white/15 max-w-[390px]">
-          <div>
-            <p className="text-base xl:text-lg font-bold leading-tight">15,000+</p>
-            <p className="text-[11px] text-[#9AB8E6]">Learners</p>
+            {TESTIMONIALS.map((t, i) => (
+              <div
+                key={i}
+                className={`${t.offset} rounded-xl bg-[#003E9C]/45 border border-white/15 backdrop-blur-md px-3.5 py-2 shadow-md`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-0.5 text-[#FBBF24]">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <Star key={idx} className="w-2.5 h-2.5 fill-current" />
+                    ))}
+                  </div>
+                  <span className="text-[10px] text-[#BDD3F5] truncate">{t.author}</span>
+                </div>
+                <p className="text-xs text-white/95 font-medium mt-1 leading-snug">{t.quote}</p>
+              </div>
+            ))}
+
+            <div className="flex justify-end">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold">
+                <Star className="w-2.5 h-2.5 fill-[#FBBF24] text-[#FBBF24]" />
+                4.9/5 Top Rated
+              </span>
+            </div>
           </div>
-          <div>
-            <p className="text-base xl:text-lg font-bold leading-tight">4.9/5</p>
-            <p className="text-[11px] text-[#9AB8E6]">Rating</p>
-          </div>
-          <div>
-            <p className="text-base xl:text-lg font-bold leading-tight">500+</p>
-            <p className="text-[11px] text-[#9AB8E6]">Courses</p>
+
+          {/* Bottom Stats */}
+          <div className="grid grid-cols-3 gap-5 pt-4 border-t border-white/15 w-full text-center">
+            <div>
+              <p className="text-base xl:text-lg font-bold leading-tight">15,000+</p>
+              <p className="text-[11px] text-[#9AB8E6]">Learners</p>
+            </div>
+            <div>
+              <p className="text-base xl:text-lg font-bold leading-tight">4.9/5</p>
+              <p className="text-[11px] text-[#9AB8E6]">Rating</p>
+            </div>
+            <div>
+              <p className="text-base xl:text-lg font-bold leading-tight">500+</p>
+              <p className="text-[11px] text-[#9AB8E6]">Courses</p>
+            </div>
           </div>
         </div>
       </div>
