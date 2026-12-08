@@ -64,27 +64,27 @@ export const SignInPage: React.FC = () => {
           }}
         />
 
-        <div className="relative z-10 w-full max-w-[440px] mx-auto h-full flex flex-col justify-between">
+        <div className="relative z-10 w-full max-w-[540px] mx-auto h-full flex flex-col justify-between">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold mb-3">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA]" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold mb-3.5">
+              <ShieldCheck className="w-4 h-4 text-[#60A5FA]" />
               Web3 EdTech Platform
             </div>
-            <h1 className="text-2xl xl:text-3xl font-bold leading-tight mb-2">
+            <h1 className="text-3xl xl:text-4xl font-bold leading-tight mb-2.5">
               Welcome Back to
               <br />
               Future Learning
             </h1>
-            <p className="text-xs xl:text-sm text-[#BDD3F5] leading-relaxed">
+            <p className="text-sm xl:text-base text-[#BDD3F5] leading-relaxed">
               Pick up your courses, track verified on-chain certificates, and unlock new lessons with
               zero conversion fees.
             </p>
           </div>
 
           {/* Stacked Glass Testimonials */}
-          <div className="my-3 space-y-2 w-full">
+          <div className="my-3 space-y-2.5 w-full">
             <div className="flex justify-end">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold shadow-md">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-xs font-semibold shadow-md">
                 +15,000 Verified Students
               </span>
             </div>
@@ -92,41 +92,41 @@ export const SignInPage: React.FC = () => {
             {TESTIMONIALS.map((t, i) => (
               <div
                 key={i}
-                className={`${t.offset} rounded-xl bg-[#003E9C]/45 border border-white/15 backdrop-blur-md px-3.5 py-2 shadow-md`}
+                className={`${t.offset} rounded-xl bg-[#003E9C]/45 border border-white/15 backdrop-blur-md px-4 py-2.5 shadow-md`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-0.5 text-[#FBBF24]">
                     {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star key={idx} className="w-2.5 h-2.5 fill-current" />
+                      <Star key={idx} className="w-3 h-3 fill-current" />
                     ))}
                   </div>
-                  <span className="text-[10px] text-[#BDD3F5] truncate">{t.author}</span>
+                  <span className="text-xs text-[#BDD3F5] truncate">{t.author}</span>
                 </div>
-                <p className="text-xs text-white/95 font-medium mt-1 leading-snug">{t.quote}</p>
+                <p className="text-sm text-white/95 font-medium mt-1 leading-snug">{t.quote}</p>
               </div>
             ))}
 
             <div className="flex justify-end">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-[11px] font-semibold">
-                <Star className="w-2.5 h-2.5 fill-[#FBBF24] text-[#FBBF24]" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0A3B8C]/90 border border-white/15 text-xs font-semibold">
+                <Star className="w-3 h-3 fill-[#FBBF24] text-[#FBBF24]" />
                 4.9/5 Top Rated
               </span>
             </div>
           </div>
 
           {/* Bottom Stats */}
-          <div className="grid grid-cols-3 gap-5 pt-4 border-t border-white/15 w-full text-center">
+          <div className="grid grid-cols-3 gap-6 pt-4 border-t border-white/15 w-full text-center">
             <div>
-              <p className="text-base xl:text-lg font-bold leading-tight">15,000+</p>
-              <p className="text-[11px] text-[#9AB8E6]">Learners</p>
+              <p className="text-xl xl:text-2xl font-bold leading-tight">15,000+</p>
+              <p className="text-xs text-[#9AB8E6] mt-0.5">Learners</p>
             </div>
             <div>
-              <p className="text-base xl:text-lg font-bold leading-tight">4.9/5</p>
-              <p className="text-[11px] text-[#9AB8E6]">Rating</p>
+              <p className="text-xl xl:text-2xl font-bold leading-tight">4.9/5</p>
+              <p className="text-xs text-[#9AB8E6] mt-0.5">Rating</p>
             </div>
             <div>
-              <p className="text-base xl:text-lg font-bold leading-tight">500+</p>
-              <p className="text-[11px] text-[#9AB8E6]">Courses</p>
+              <p className="text-xl xl:text-2xl font-bold leading-tight">500+</p>
+              <p className="text-xs text-[#9AB8E6] mt-0.5">Courses</p>
             </div>
           </div>
         </div>
