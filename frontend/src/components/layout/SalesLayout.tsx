@@ -81,6 +81,9 @@ export const SalesLayout: React.FC = () => {
   if (!staffUser) {
     return <Navigate to="/staff/login" replace />;
   }
+  if (staffUser.role === 'Technician') {
+    return <Navigate to="/tech/dashboard" replace />;
+  }
 
   const exceptionCount = orders.filter((o) => o.order_status === 'Payment Exception').length;
   const breadcrumbs = buildBreadcrumb(location.pathname);

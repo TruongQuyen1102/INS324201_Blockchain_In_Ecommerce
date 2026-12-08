@@ -97,7 +97,15 @@ async function triggerAutoSweepForWallet(walletId, triggeredBy = null) {
 
     const tokenBalance = await tokenContract.balanceOf(orderSigner.address);
     if (tokenBalance <= 0n) {
-      throw new Error('No on-chain ERC-20 token balance found on order wallet (may be simulated order).');
+      // No on-chain balance (dummy seed wallet or Hardhat restarted after simulation):
+      // Do not mark the whole Auto_Sweep_Worker as Error; clean up pending log & report clearly.
+      await pool.query('DELETE FROM sweep_logs WHERE sweep_id = ?', [sweepId]);
+      await updateWorkerHeartbeat('Auto_Sweep_Worker', 'Online', null, null);
+      return {
+        ok: false,
+        skipped: true,
+        error: 'No on-chain ERC-20 token balance found on this order wallet (seed or pre-restart local order).',
+      };
     }
 
     // Step 1: Estimate gas and fund ETH from Gas Station
@@ -157,13 +165,20 @@ async function triggerAutoSweepForWallet(walletId, triggeredBy = null) {
 
 async function runAutoSweepCycle() {
   try {
+    // Only auto-sweep real BIP44 wallets derived from MASTER_XPUB (skip dummy SQL seed indices < 10)
     const [paidWallets] = await pool.query(
       `SELECT hw.wallet_id
        FROM hd_wallets hw
        JOIN orders o ON o.order_id = hw.order_id
-       WHERE hw.wallet_status = 'Paid' AND o.order_status = 'Paid'
+       WHERE hw.wallet_status = 'Paid'
+         AND o.order_status = 'Paid'
+         AND hw.derivation_index >= 10
        LIMIT 5`
     );
+    if (paidWallets.length === 0) {
+      await updateWorkerHeartbeat('Auto_Sweep_Worker', 'Online', null, null);
+      return;
+    }
     for (const w of paidWallets) {
       await triggerAutoSweepForWallet(w.wallet_id);
     }
@@ -173,6 +188,7 @@ async function runAutoSweepCycle() {
 }
 
 module.exports = {
+  getActiveTreasuryConfig,
   triggerAutoSweepForWallet,
   runAutoSweepCycle,
 };
