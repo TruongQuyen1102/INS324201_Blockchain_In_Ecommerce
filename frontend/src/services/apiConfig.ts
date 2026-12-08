@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const API_CONFIG = {
-  USE_MOCK_API: true,
+  USE_MOCK_API: import.meta.env.VITE_USE_MOCK_API === 'true',
   BASE_URL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api',
 };
 

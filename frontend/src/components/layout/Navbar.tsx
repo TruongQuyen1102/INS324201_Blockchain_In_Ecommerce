@@ -26,9 +26,14 @@ export const Navbar: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [catOpen, setCatOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
 
   const catRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [currentUser?.avatar_url]);
 
   const activeCategories = categories.filter((c) => c.status === 'Active');
 
@@ -54,12 +59,11 @@ export const Navbar: React.FC = () => {
   };
 
   const initials = currentUser
-    ? currentUser.full_name
-        .split(' ')
-        .map((w) => w[0])
-        .slice(-2)
-        .join('')
-        .toUpperCase()
+    ? (() => {
+        const parts = currentUser.full_name.trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      })()
     : '';
 
   const isMyLearning = location.pathname.startsWith('/my-learning');
@@ -204,10 +208,11 @@ export const Navbar: React.FC = () => {
                 onClick={() => setProfileOpen((v) => !v)}
                 className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border border-[#DAE1ED] hover:border-[#0056D2] hover:bg-[#F3F8FF] cursor-pointer"
               >
-                {currentUser.avatar_url ? (
+                {currentUser.avatar_url && !avatarError ? (
                   <img
                     src={currentUser.avatar_url}
                     alt={currentUser.full_name}
+                    onError={() => setAvatarError(true)}
                     className="w-7 h-7 rounded-full object-cover"
                   />
                 ) : (

@@ -129,10 +129,10 @@ export const OrderDetailPage: React.FC = () => {
     }
   };
 
-  const handleRefundSubmit = (e: React.FormEvent) => {
+  const handleRefundSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRefundError(null);
-    const res = submitRefundRequest({
+    const res = await submitRefundRequest({
       orderId: order.order_id,
       reason: refundReason,
       destinationAddress: refundDestination,
@@ -197,8 +197,8 @@ export const OrderDetailPage: React.FC = () => {
           {(order.order_status === 'Expired' || order.order_status === 'Cancelled') && (
             <button
               type="button"
-              onClick={() => {
-                const regenerated = regenerateOrder(order.order_code);
+              onClick={async () => {
+                const regenerated = await regenerateOrder(order.order_code);
                 if (regenerated) navigate(`/payment/${regenerated.order_code}`);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0056D2] hover:bg-[#0048B0] text-white text-sm font-semibold cursor-pointer"

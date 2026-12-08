@@ -35,6 +35,7 @@ export const PaymentPage: React.FC = () => {
     courses,
     paymentMethods,
     getOrderByCode,
+    refreshOrderByCode,
     cancelOrder,
     regenerateOrder,
     recordOnchainDeposit,
@@ -51,6 +52,18 @@ export const PaymentPage: React.FC = () => {
   const [metaMaskLoading, setMetaMaskLoading] = useState(false);
   const [metaMaskError, setMetaMaskError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+
+  // Poll backend every 5s while Pending Payment or Confirming so Event Watcher updates live
+  useEffect(() => {
+    if (!orderCode) return;
+    refreshOrderByCode(orderCode);
+    const poll = setInterval(() => {
+      if (order?.order_status === 'Pending Payment' || order?.order_status === 'Confirming') {
+        refreshOrderByCode(orderCode);
+      }
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [orderCode, order?.order_status]);
 
   useEffect(() => {
     if (!order || order.order_status !== 'Pending Payment') return;
@@ -131,13 +144,13 @@ export const PaymentPage: React.FC = () => {
     }
   };
 
-  const handleCancel = () => {
-    const res = cancelOrder(order.order_code);
+  const handleCancel = async () => {
+    const res = await cancelOrder(order.order_code);
     if (res.ok) navigate('/orders');
   };
 
-  const handleRegenerate = () => {
-    const regenerated = regenerateOrder(order.order_code);
+  const handleRegenerate = async () => {
+    const regenerated = await regenerateOrder(order.order_code);
     if (regenerated) navigate(`/payment/${regenerated.order_code}`);
   };
 

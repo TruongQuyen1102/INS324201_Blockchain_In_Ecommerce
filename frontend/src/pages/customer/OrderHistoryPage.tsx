@@ -72,8 +72,8 @@ export const OrderHistoryPage: React.FC = () => {
     });
   }, [userOrders, statusFilter, search, courses]);
 
-  const handleRegenerate = (orderCode: string) => {
-    const newOrder = regenerateOrder(orderCode);
+  const handleRegenerate = async (orderCode: string) => {
+    const newOrder = await regenerateOrder(orderCode);
     if (newOrder) navigate(`/payment/${newOrder.order_code}`);
   };
 

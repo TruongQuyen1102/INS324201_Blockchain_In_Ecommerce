@@ -1,14 +1,24 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
+import { apiRequest } from '../../services/apiClient';
 
 export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
+    try {
+      await apiRequest('/auth/forgot-password', {
+        method: 'POST',
+        auth: false,
+        body: { email },
+      });
+    } catch {
+      // still show standard confirmation message
+    }
     setSubmitted(true);
   };
 

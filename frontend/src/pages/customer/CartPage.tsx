@@ -68,11 +68,11 @@ export const CartPage: React.FC = () => {
   }
   const totalPayable = Math.max(0, Number((subtotal - discount).toFixed(2)));
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     setPromoError(null);
     if (!promoInput.trim()) return;
-    const res = applyPromoCode(promoInput);
+    const res = await applyPromoCode(promoInput);
     if (!res.ok) setPromoError(res.error ?? 'Invalid promo code.');
   };
 

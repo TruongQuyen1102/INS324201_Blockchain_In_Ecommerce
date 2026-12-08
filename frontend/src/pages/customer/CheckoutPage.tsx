@@ -84,8 +84,8 @@ export const CheckoutPage: React.FC = () => {
 
   const networkCfg = BLOCKCHAIN_NETWORKS[networkKey];
 
-  const handleConfirmOrder = () => {
-    const order = createOrder({
+  const handleConfirmOrder = async () => {
+    const order = await createOrder({
       courseIds: selectedCourses.map((c) => c.course_id),
       paymentMethodCode: selectedMethod,
       tokenSymbol,

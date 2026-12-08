@@ -31,6 +31,7 @@ export const ProfileSettingsPage: React.FC = () => {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     currentUser?.avatar_url ?? null
   );
+  const [avatarError, setAvatarError] = useState(false);
 
   const [showPwdForm, setShowPwdForm] = useState(false);
   const [currentPwd, setCurrentPwd] = useState('');
@@ -68,6 +69,7 @@ export const ProfileSettingsPage: React.FC = () => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        setAvatarError(false);
         setAvatarPreview(reader.result);
         updateProfile({
           full_name: fullName,
@@ -90,14 +92,14 @@ export const ProfileSettingsPage: React.FC = () => {
     });
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdError(null);
     if (newPwd !== confirmPwd) {
       setPwdError('New passwords do not match.');
       return;
     }
-    const res = changePassword(currentPwd, newPwd);
+    const res = await changePassword(currentPwd, newPwd);
     if (!res.ok) {
       setPwdError(res.error ?? 'Failed to update password.');
       return;
@@ -108,12 +110,11 @@ export const ProfileSettingsPage: React.FC = () => {
     setShowPwdForm(false);
   };
 
-  const initials = currentUser.full_name
-    .split(' ')
-    .map((w) => w[0])
-    .slice(-2)
-    .join('')
-    .toUpperCase();
+  const initials = (() => {
+    const parts = currentUser.full_name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  })();
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
@@ -142,10 +143,11 @@ export const ProfileSettingsPage: React.FC = () => {
           <div className="bg-white rounded-2xl border border-[#DAE1ED] p-6 shadow-card text-center">
             {/* Avatar with Camera Upload Trigger */}
             <div className="relative inline-block mb-4">
-              {avatarPreview ? (
+              {avatarPreview && !avatarError ? (
                 <img
                   src={avatarPreview}
                   alt={currentUser.full_name}
+                  onError={() => setAvatarError(true)}
                   className="w-24 h-24 rounded-full object-cover border-2 border-[#DAE1ED]"
                 />
               ) : (

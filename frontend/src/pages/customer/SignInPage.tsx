@@ -41,10 +41,10 @@ export const SignInPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = signIn(email, password);
+    const res = await signIn(email, password);
     if (!res.ok) {
       setError(res.error ?? 'Sign in failed.');
       return;
@@ -238,8 +238,8 @@ export const SignInPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => {
-                signInWithOAuth('Google');
+              onClick={async () => {
+                await signInWithOAuth('Google');
                 navigate('/');
               }}
               className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#DAE1ED] bg-white hover:bg-[#F3F8FF] text-sm font-semibold text-[#1F1F1F] cursor-pointer"
@@ -253,8 +253,8 @@ export const SignInPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => {
-                signInWithOAuth('Facebook');
+              onClick={async () => {
+                await signInWithOAuth('Facebook');
                 navigate('/');
               }}
               className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#DAE1ED] bg-white hover:bg-[#F3F8FF] text-sm font-semibold text-[#1F1F1F] cursor-pointer"

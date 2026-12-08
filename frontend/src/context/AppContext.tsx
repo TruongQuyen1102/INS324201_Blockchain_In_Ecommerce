@@ -1,8 +1,7 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   AppNotification,
   Category,
-  ChatMessage,
   Conversation,
   Course,
   Enrollment,
@@ -15,71 +14,12 @@ import type {
   User,
 } from '../types';
 import {
-  DEMO_PASSWORDS,
-  INITIAL_CARTS,
   INITIAL_CATEGORIES,
-  INITIAL_CONVERSATIONS,
   INITIAL_COURSES,
-  INITIAL_ENROLLMENTS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_ORDERS,
   INITIAL_PAYMENT_METHODS,
   INITIAL_PROMO_CODES,
-  INITIAL_REFUND_REQUESTS,
-  INITIAL_USERS,
 } from '../data/mockDb';
-import { BLOCKCHAIN_NETWORKS, CONFIRMATION_THRESHOLDS } from '../services/apiConfig';
-
-const STORAGE_KEY = 'g6_course_customer_state_v1';
-
-interface PersistedState {
-  currentUserId: number | null;
-  users: User[];
-  passwords: Record<string, string>;
-  carts: Record<number, { courseIds: number[]; promoCode: string | null }>;
-  orders: Order[];
-  enrollments: Enrollment[];
-  notifications: AppNotification[];
-  conversations: Conversation[];
-  refundRequests: RefundRequest[];
-  nextDerivationIndex: number;
-}
-
-function loadInitialState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as PersistedState;
-      if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.orders)) {
-        return parsed;
-      }
-    }
-  } catch {
-    // fallback to seed state
-  }
-  return {
-    currentUserId: 1, // Default signed in as Nguyen Minh Anh (matches UI-Customer mockups)
-    users: INITIAL_USERS,
-    passwords: { ...DEMO_PASSWORDS },
-    carts: INITIAL_CARTS,
-    orders: INITIAL_ORDERS,
-    enrollments: INITIAL_ENROLLMENTS,
-    notifications: INITIAL_NOTIFICATIONS,
-    conversations: INITIAL_CONVERSATIONS,
-    refundRequests: INITIAL_REFUND_REQUESTS,
-    nextDerivationIndex: 13,
-  };
-}
-
-function generateBip44MockAddress(index: number): string {
-  const hexIdx = index.toString(16).padStart(4, '0');
-  return `0x71C7656EC7ab88b098defB751B7401B5f6d8${hexIdx}`;
-}
-
-function generateMockTxHash(orderId: number): string {
-  const suffix = (orderId * 1337 + Date.now() % 9999).toString(16).padStart(8, '0');
-  return `0xaaaa1111111111111111111111111111111111111111111111111111${suffix}`;
-}
+import { apiRequest, getAuthToken, setAuthToken } from '../services/apiClient';
 
 interface AppContextValue {
   // Catalog & Reference Data
@@ -91,27 +31,40 @@ interface AppContextValue {
 
   // Auth & User
   currentUser: User | null;
-  signIn: (email: string, password: string) => { ok: boolean; error?: string };
-  signUp: (fullName: string, email: string, password: string) => { ok: boolean; error?: string };
-  signInWithOAuth: (provider: 'Google' | 'Facebook') => void;
+  signIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  signUp: (
+    fullName: string,
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signInWithOAuth: (provider: 'Google' | 'Facebook') => Promise<void>;
   logout: () => void;
-  updateProfile: (updates: { full_name: string; phone_number: string; avatar_url?: string | null; preferred_currency?: string }) => void;
-  changePassword: (currentPassword: string, newPassword: string) => { ok: boolean; error?: string };
+  updateProfile: (updates: {
+    full_name: string;
+    phone_number: string;
+    avatar_url?: string | null;
+    preferred_currency?: string;
+  }) => Promise<void>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
 
   // Cart
   cartCourseIds: number[];
   selectedCartCourseIds: number[];
   appliedPromoCode: PromoCode | null;
-  addToCart: (courseId: number) => boolean;
-  removeFromCart: (courseId: number) => void;
+  addToCart: (courseId: number) => Promise<boolean>;
+  removeFromCart: (courseId: number) => Promise<void>;
   toggleCartSelection: (courseId: number) => void;
   selectAllCart: (selected: boolean) => void;
-  applyPromoCode: (code: string) => { ok: boolean; error?: string };
-  removePromoCode: () => void;
+  applyPromoCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  removePromoCode: () => Promise<void>;
 
   // Orders & Payment
   userOrders: Order[];
   getOrderByCode: (orderCode: string) => Order | undefined;
+  refreshOrderByCode: (orderCode: string) => Promise<Order | null>;
   createOrder: (params: {
     courseIds: number[];
     paymentMethodCode: string;
@@ -119,9 +72,9 @@ interface AppContextValue {
     networkKey?: 'sepolia' | 'hardhat';
     promoCode?: PromoCode | null;
     regeneratedFromOrderId?: number | null;
-  }) => Order | null;
-  cancelOrder: (orderCode: string) => { ok: boolean; error?: string };
-  regenerateOrder: (expiredOrderCode: string) => Order | null;
+  }) => Promise<Order | null>;
+  cancelOrder: (orderCode: string) => Promise<{ ok: boolean; error?: string }>;
+  regenerateOrder: (expiredOrderCode: string) => Promise<Order | null>;
   recordOnchainDeposit: (
     orderCode: string,
     tx: {
@@ -132,17 +85,21 @@ interface AppContextValue {
       tokenContract: string;
       initialConfirmations?: number;
     }
-  ) => void;
-  advanceConfirmations: (orderCode: string, targetConfirmations: number) => void;
-  simulatePaymentException: (orderCode: string, reason: ExceptionReason, receivedAmount?: number) => void;
-  simulateOrderExpiry: (orderCode: string) => void;
-  confirmVietQRPayment: (orderCode: string) => void;
+  ) => Promise<void>;
+  advanceConfirmations: (orderCode: string, targetConfirmations: number) => Promise<void>;
+  simulatePaymentException: (
+    orderCode: string,
+    reason: ExceptionReason,
+    receivedAmount?: number
+  ) => Promise<void>;
+  simulateOrderExpiry: (orderCode: string) => Promise<void>;
+  confirmVietQRPayment: (orderCode: string) => Promise<void>;
 
   // Enrollments & Learning
   userEnrollments: Enrollment[];
   isCourseOwned: (courseId: number) => boolean;
   getEnrollmentForCourse: (courseId: number) => Enrollment | undefined;
-  toggleLessonComplete: (courseId: number, lessonId: string) => void;
+  toggleLessonComplete: (courseId: number, lessonId: string) => Promise<void>;
 
   // Refunds
   userRefundRequests: RefundRequest[];
@@ -151,20 +108,20 @@ interface AppContextValue {
     orderId: number;
     reason: string;
     destinationAddress: string;
-  }) => { ok: boolean; error?: string };
+  }) => Promise<{ ok: boolean; error?: string }>;
 
   // Notifications
   userNotifications: AppNotification[];
   unreadNotificationCount: number;
-  toggleNotificationRead: (notificationId: number) => void;
-  markAllNotificationsRead: () => void;
+  toggleNotificationRead: (notificationId: number) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
 
   // Live Chat
   chatOpen: boolean;
   activeConversation: Conversation | null;
   openChat: (contextOrderCode?: string, contextLabel?: string) => void;
   closeChat: () => void;
-  sendChatMessage: (content: string, imageUrl?: string | null) => void;
+  sendChatMessage: (content: string, imageUrl?: string | null) => Promise<void>;
 
   // Toasts & Utilities
   toasts: ToastItem[];
@@ -175,65 +132,133 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
+function mergeCourseWithRichMeta(dbCourse: Partial<Course> & { course_id: number }): Course {
+  const rich =
+    INITIAL_COURSES.find(
+      (c) => c.course_id === dbCourse.course_id || c.course_code === dbCourse.course_code
+    ) || INITIAL_COURSES[0];
+
+  return {
+    ...rich,
+    ...dbCourse,
+    price_usd: Number(dbCourse.price_usd ?? rich.price_usd),
+    price_stablecoin: Number(dbCourse.price_stablecoin ?? rich.price_stablecoin),
+    rating: Number(dbCourse.rating ?? rich.rating),
+    syllabus: Array.isArray(dbCourse.syllabus) ? dbCourse.syllabus : rich.syllabus,
+  };
+}
+
+function enrichNotificationLinks(n: AppNotification): AppNotification {
+  if (n.action_link) return n;
+  const orderMatch = `${n.title} ${n.content}`.match(/ORD-\d{8}-\d{3}/i);
+  if (n.title.toLowerCase().includes('provisional') || n.title.toLowerCase().includes('unlocked')) {
+    return { ...n, action_label: 'Go to My Learning', action_link: '/my-learning' };
+  }
+  if (orderMatch) {
+    const code = orderMatch[0].toUpperCase();
+    if (n.title.toLowerCase().includes('awaiting') || n.title.toLowerCase().includes('expiring')) {
+      return { ...n, action_label: 'Complete Payment', action_link: `/payment/${code}` };
+    }
+    return { ...n, action_label: 'View Order Details', action_link: `/orders/${code}` };
+  }
+  return n;
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PersistedState>(loadInitialState);
+  const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  const [courses, setCourses] = useState<Course[]>(INITIAL_COURSES);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>(INITIAL_PAYMENT_METHODS);
+
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [cartCourseIds, setCartCourseIds] = useState<number[]>([]);
   const [selectedCartIds, setSelectedCartIds] = useState<number[]>([]);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<PromoCode | null>(null);
+
+  const [userOrders, setUserOrders] = useState<Order[]>([]);
+  const [userEnrollments, setUserEnrollments] = useState<Enrollment[]>([]);
+  const [userRefundRequests, setUserRefundRequests] = useState<RefundRequest[]>([]);
+  const [userNotifications, setUserNotifications] = useState<AppNotification[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+
   const [chatOpen, setChatOpen] = useState(false);
   const [chatContext, setChatContext] = useState<{ orderCode?: string; label?: string }>({});
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [state]);
-
-  const currentUser = useMemo(
-    () => state.users.find((u) => u.user_id === state.currentUserId) ?? null,
-    [state.users, state.currentUserId]
-  );
-
-  const currentCartEntry = useMemo(() => {
-    if (!currentUser) return { courseIds: [], promoCode: null };
-    return state.carts[currentUser.user_id] ?? { courseIds: [], promoCode: null };
-  }, [state.carts, currentUser]);
-
-  // Keep selectedCartIds synced whenever cart changes
-  useEffect(() => {
-    setSelectedCartIds((prev) => {
-      const valid = prev.filter((id) => currentCartEntry.courseIds.includes(id));
-      // Auto-select newly added items
-      const newlyAdded = currentCartEntry.courseIds.filter((id) => !prev.includes(id));
-      if (valid.length === 0 && currentCartEntry.courseIds.length > 0) {
-        return [...currentCartEntry.courseIds];
-      }
-      return [...valid, ...newlyAdded];
-    });
-  }, [currentCartEntry.courseIds]);
-
-  const showToast = (message: string, type: ToastItem['type'] = 'info') => {
+  const showToast = useCallback((message: string, type: ToastItem['type'] = 'info') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev, { id, type, message }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4200);
-  };
+  }, []);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const publishedCourses = useMemo(
-    () => INITIAL_COURSES.filter((c) => c.visibility_status === 'Published'),
-    []
-  );
+  // Load public catalog data from Backend (MySQL XAMPP)
+  const loadPublicCatalog = useCallback(async () => {
+    try {
+      const [catRes, crsRes, pmRes] = await Promise.all([
+        apiRequest<{ categories: Category[] }>('/categories', { auth: false }),
+        apiRequest<{ courses: (Partial<Course> & { course_id: number })[] }>('/courses', {
+          auth: false,
+        }),
+        apiRequest<{ paymentMethods: PaymentMethod[] }>('/payment-methods', { auth: false }),
+      ]);
+      if (catRes.categories?.length) setCategories(catRes.categories);
+      if (crsRes.courses?.length) setCourses(crsRes.courses.map(mergeCourseWithRichMeta));
+      if (pmRes.paymentMethods?.length) setPaymentMethods(pmRes.paymentMethods);
+    } catch {
+      // Keep bundled fallback catalog if backend isn't started yet
+    }
+  }, []);
 
-  const userEnrollments = useMemo(() => {
-    if (!currentUser) return [];
-    return state.enrollments.filter((e) => e.user_id === currentUser.user_id);
-  }, [state.enrollments, currentUser]);
+  // Load authenticated user's live SQL data
+  const loadUserWorkspace = useCallback(async () => {
+    try {
+      const [cartRes, ordRes, enrRes, notiRes, chatRes] = await Promise.all([
+        apiRequest<{ courseIds: number[]; promoCode: PromoCode | null }>('/cart'),
+        apiRequest<{ orders: Order[]; refundRequests: RefundRequest[] }>('/orders'),
+        apiRequest<{ enrollments: Enrollment[] }>('/enrollments'),
+        apiRequest<{ notifications: AppNotification[] }>('/notifications'),
+        apiRequest<{ conversations: Conversation[] }>('/chat/conversations'),
+      ]);
+
+      setCartCourseIds(cartRes.courseIds || []);
+      setSelectedCartIds(cartRes.courseIds || []);
+      setAppliedPromoCode(cartRes.promoCode || null);
+      setUserOrders(ordRes.orders || []);
+      setUserRefundRequests(ordRes.refundRequests || []);
+      setUserEnrollments(enrRes.enrollments || []);
+      setUserNotifications((notiRes.notifications || []).map(enrichNotificationLinks));
+      setConversations(chatRes.conversations || []);
+    } catch {
+      // Ignore if token expired
+    }
+  }, []);
+
+  // Bootstrap on mount
+  useEffect(() => {
+    loadPublicCatalog();
+    const token = getAuthToken();
+    if (token) {
+      apiRequest<{ user: User }>('/auth/me')
+        .then((res) => {
+          setCurrentUser(res.user);
+          loadUserWorkspace();
+        })
+        .catch(() => {
+          setAuthToken(null);
+          setCurrentUser(null);
+        });
+    }
+  }, [loadPublicCatalog, loadUserWorkspace]);
+
+  const publishedCourses = useMemo(
+    () => courses.filter((c) => c.visibility_status === 'Published'),
+    [courses]
+  );
 
   const isCourseOwned = (courseId: number) =>
     userEnrollments.some((e) => e.course_id === courseId && e.access_status !== 'Revoked');
@@ -241,222 +266,145 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const getEnrollmentForCourse = (courseId: number) =>
     userEnrollments.find((e) => e.course_id === courseId);
 
-  const userOrders = useMemo(() => {
-    if (!currentUser) return [];
-    return state.orders
-      .filter((o) => o.user_id === currentUser.user_id)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [state.orders, currentUser]);
-
   const getOrderByCode = (orderCode: string) =>
-    state.orders.find((o) => o.order_code.toLowerCase() === orderCode.toLowerCase());
-
-  const userNotifications = useMemo(() => {
-    if (!currentUser) return [];
-    return state.notifications
-      .filter((n) => n.user_id === currentUser.user_id)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [state.notifications, currentUser]);
+    userOrders.find((o) => o.order_code.toLowerCase() === orderCode.toLowerCase());
 
   const unreadNotificationCount = useMemo(
     () => userNotifications.filter((n) => !n.is_read).length,
     [userNotifications]
   );
 
-  const userRefundRequests = useMemo(() => {
-    if (!currentUser) return [];
-    return state.refundRequests.filter((r) => r.user_id === currentUser.user_id);
-  }, [state.refundRequests, currentUser]);
-
-  const appliedPromoCode = useMemo(() => {
-    if (!currentCartEntry.promoCode) return null;
-    return (
-      INITIAL_PROMO_CODES.find(
-        (p) => p.code.toUpperCase() === currentCartEntry.promoCode?.toUpperCase() && p.status === 'Active'
-      ) ?? null
-    );
-  }, [currentCartEntry.promoCode]);
+  const getRefundsForOrder = (orderId: number) =>
+    userRefundRequests.filter((r) => r.order_id === orderId);
 
   // --- AUTH ---
-  const signIn = (email: string, password: string) => {
-    const normalized = email.trim().toLowerCase();
-    const found = state.users.find((u) => u.email.toLowerCase() === normalized);
-    if (!found) {
-      return { ok: false, error: 'Invalid email address or password.' };
+  const signIn: AppContextValue['signIn'] = async (email, password) => {
+    try {
+      const res = await apiRequest<{ token: string; user: User }>('/auth/login', {
+        method: 'POST',
+        auth: false,
+        body: { email, password },
+      });
+      setAuthToken(res.token);
+      setCurrentUser(res.user);
+      await loadUserWorkspace();
+      showToast(`Welcome back, ${res.user.full_name}!`, 'success');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Sign in failed.' };
     }
-    if (!found.is_active) {
-      return { ok: false, error: 'Your account has been deactivated. Please contact support.' };
-    }
-    const expectedPwd = state.passwords[normalized];
-    if (expectedPwd && password !== expectedPwd) {
-      return { ok: false, error: 'Invalid email address or password.' };
-    }
-    setState((prev) => ({ ...prev, currentUserId: found.user_id }));
-    showToast(`Welcome back, ${found.full_name}!`, 'success');
-    return { ok: true };
   };
 
-  const signUp = (fullName: string, email: string, password: string) => {
-    const normalized = email.trim().toLowerCase();
-    if (!fullName.trim()) return { ok: false, error: 'Full name is required.' };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-      return { ok: false, error: 'Please enter a valid email address.' };
+  const signUp: AppContextValue['signUp'] = async (fullName, email, password) => {
+    try {
+      const res = await apiRequest<{ token: string; user: User }>('/auth/register', {
+        method: 'POST',
+        auth: false,
+        body: { full_name: fullName, email, password },
+      });
+      setAuthToken(res.token);
+      setCurrentUser(res.user);
+      await loadUserWorkspace();
+      showToast(`Account created! Welcome to Course, ${res.user.full_name}.`, 'success');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Sign up failed.' };
     }
-    if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
-      return { ok: false, error: 'Password must be at least 8 characters, including letters and digits.' };
-    }
-    if (state.users.some((u) => u.email.toLowerCase() === normalized)) {
-      return { ok: false, error: 'An account with this email already exists.' };
-    }
-
-    const newUserId = Math.max(...state.users.map((u) => u.user_id), 10) + 1;
-    const now = new Date().toISOString();
-    const newUser: User = {
-      user_id: newUserId,
-      full_name: fullName.trim(),
-      email: normalized,
-      phone_number: null,
-      oauth_provider: 'Local',
-      oauth_id: null,
-      avatar_url: null,
-      role: 'Customer',
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-      preferred_currency: 'USD ($) / USDT Equivalent',
-    };
-
-    const welcomeNoti: AppNotification = {
-      notification_id: Math.max(...state.notifications.map((n) => n.notification_id), 10) + 1,
-      user_id: newUserId,
-      title: 'Welcome to Course! Enjoy 10% Off Your First Enrollment',
-      content: 'Use promo code WELCOME10 at checkout on any Web3, programming, or UI/UX course.',
-      type: 'Promo',
-      is_read: false,
-      created_at: now,
-      action_label: 'Browse Courses',
-      action_link: '/courses',
-    };
-
-    setState((prev) => ({
-      ...prev,
-      currentUserId: newUserId,
-      users: [...prev.users, newUser],
-      passwords: { ...prev.passwords, [normalized]: password },
-      carts: { ...prev.carts, [newUserId]: { courseIds: [], promoCode: null } },
-      notifications: [welcomeNoti, ...prev.notifications],
-    }));
-    showToast(`Account created! Welcome to Course, ${newUser.full_name}.`, 'success');
-    return { ok: true };
   };
 
-  const signInWithOAuth = (provider: 'Google' | 'Facebook') => {
-    const targetUser =
-      provider === 'Google'
-        ? state.users.find((u) => u.oauth_provider === 'Google') ?? state.users[0]
-        : state.users.find((u) => u.oauth_provider === 'Facebook') ?? state.users[0];
-    setState((prev) => ({ ...prev, currentUserId: targetUser.user_id }));
-    showToast(`Signed in via ${provider} as ${targetUser.full_name}`, 'success');
+  const signInWithOAuth: AppContextValue['signInWithOAuth'] = async (provider) => {
+    try {
+      const res = await apiRequest<{ token: string; user: User }>('/auth/oauth', {
+        method: 'POST',
+        auth: false,
+        body: { provider },
+      });
+      setAuthToken(res.token);
+      setCurrentUser(res.user);
+      await loadUserWorkspace();
+      showToast(`Signed in via ${provider} as ${res.user.full_name}`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'OAuth login failed.', 'error');
+    }
   };
 
   const logout = () => {
-    setState((prev) => ({ ...prev, currentUserId: null }));
+    setAuthToken(null);
+    setCurrentUser(null);
+    setCartCourseIds([]);
+    setSelectedCartIds([]);
+    setAppliedPromoCode(null);
+    setUserOrders([]);
+    setUserEnrollments([]);
+    setUserNotifications([]);
+    setUserRefundRequests([]);
+    setConversations([]);
     setChatOpen(false);
     showToast('You have been securely logged out.', 'info');
   };
 
-  const updateProfile = (updates: {
-    full_name: string;
-    phone_number: string;
-    avatar_url?: string | null;
-    preferred_currency?: string;
-  }) => {
-    if (!currentUser) return;
-    setState((prev) => ({
-      ...prev,
-      users: prev.users.map((u) =>
-        u.user_id === currentUser.user_id
-          ? {
-              ...u,
-              full_name: updates.full_name.trim() || u.full_name,
-              phone_number: updates.phone_number.trim() || null,
-              avatar_url: updates.avatar_url !== undefined ? updates.avatar_url : u.avatar_url,
-              preferred_currency: updates.preferred_currency ?? u.preferred_currency,
-              updated_at: new Date().toISOString(),
-            }
-          : u
-      ),
-    }));
-    showToast('Profile settings saved successfully.', 'success');
+  const updateProfile: AppContextValue['updateProfile'] = async (updates) => {
+    try {
+      const res = await apiRequest<{ user: User }>('/auth/profile', {
+        method: 'PATCH',
+        body: updates,
+      });
+      setCurrentUser({ ...res.user, preferred_currency: updates.preferred_currency });
+      showToast('Profile settings saved to MySQL!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update profile.', 'error');
+    }
   };
 
-  const changePassword = (currentPassword: string, newPassword: string) => {
-    if (!currentUser) return { ok: false, error: 'Not signed in.' };
-    const email = currentUser.email.toLowerCase();
-    const stored = state.passwords[email];
-    if (stored && stored !== currentPassword) {
-      return { ok: false, error: 'Current password is incorrect.' };
+  const changePassword: AppContextValue['changePassword'] = async (currentPassword, newPassword) => {
+    try {
+      await apiRequest('/auth/change-password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword },
+      });
+      showToast('Password updated successfully.', 'success');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Password change failed.' };
     }
-    if (newPassword.length < 8 || !/[a-zA-Z]/.test(newPassword) || !/\d/.test(newPassword)) {
-      return { ok: false, error: 'New password must be at least 8 characters with letters and digits.' };
-    }
-    setState((prev) => ({
-      ...prev,
-      passwords: { ...prev.passwords, [email]: newPassword },
-    }));
-    showToast('Password updated successfully.', 'success');
-    return { ok: true };
   };
 
   // --- CART ---
-  const addToCart = (courseId: number): boolean => {
+  const addToCart: AppContextValue['addToCart'] = async (courseId) => {
     if (!currentUser) {
       showToast('Please sign in to add courses to your shopping cart.', 'warning');
       return false;
     }
-    if (isCourseOwned(courseId)) {
-      showToast('You already own this course. Open it in My Learning!', 'info');
+    try {
+      const res = await apiRequest<{ courseIds: number[]; promoCode: PromoCode | null }>(
+        '/cart/items',
+        { method: 'POST', body: { course_id: courseId } }
+      );
+      setCartCourseIds(res.courseIds);
+      setSelectedCartIds((prev) => Array.from(new Set([...prev, courseId])));
+      setAppliedPromoCode(res.promoCode);
+      const course = courses.find((c) => c.course_id === courseId);
+      showToast(`Added "${course?.title ?? 'Course'}" to your cart.`, 'success');
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not add to cart.', 'info');
       return false;
     }
-    if (currentCartEntry.courseIds.includes(courseId)) {
-      showToast('This course is already in your shopping cart.', 'info');
-      return false;
-    }
-    setState((prev) => {
-      const existing = prev.carts[currentUser.user_id] ?? { courseIds: [], promoCode: null };
-      return {
-        ...prev,
-        carts: {
-          ...prev.carts,
-          [currentUser.user_id]: {
-            ...existing,
-            courseIds: [...existing.courseIds, courseId],
-          },
-        },
-      };
-    });
-    const course = INITIAL_COURSES.find((c) => c.course_id === courseId);
-    showToast(`Added "${course?.title ?? 'Course'}" to your cart.`, 'success');
-    return true;
   };
 
-  const removeFromCart = (courseId: number) => {
-    if (!currentUser) return;
-    setState((prev) => {
-      const existing = prev.carts[currentUser.user_id] ?? { courseIds: [], promoCode: null };
-      return {
-        ...prev,
-        carts: {
-          ...prev.carts,
-          [currentUser.user_id]: {
-            ...existing,
-            courseIds: existing.courseIds.filter((id) => id !== courseId),
-          },
-        },
-      };
-    });
-    setSelectedCartIds((prev) => prev.filter((id) => id !== courseId));
-    showToast('Course removed from cart.', 'info');
+  const removeFromCart: AppContextValue['removeFromCart'] = async (courseId) => {
+    try {
+      const res = await apiRequest<{ courseIds: number[]; promoCode: PromoCode | null }>(
+        `/cart/items/${courseId}`,
+        { method: 'DELETE' }
+      );
+      setCartCourseIds(res.courseIds);
+      setSelectedCartIds((prev) => prev.filter((id) => id !== courseId));
+      setAppliedPromoCode(res.promoCode);
+      showToast('Course removed from cart.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not remove item.', 'error');
+    }
   };
 
   const toggleCartSelection = (courseId: number) => {
@@ -466,642 +414,314 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const selectAllCart = (selected: boolean) => {
-    setSelectedCartIds(selected ? [...currentCartEntry.courseIds] : []);
+    setSelectedCartIds(selected ? [...cartCourseIds] : []);
   };
 
-  const applyPromoCode = (code: string) => {
-    if (!currentUser) return { ok: false, error: 'Please sign in first.' };
-    const normalized = code.trim().toUpperCase();
-    const promo = INITIAL_PROMO_CODES.find((p) => p.code.toUpperCase() === normalized);
-    if (!promo) return { ok: false, error: 'Promotional code not found.' };
-    if (promo.status === 'Expired') return { ok: false, error: `Promo code ${promo.code} has expired.` };
-    if (promo.status !== 'Active') return { ok: false, error: `Promo code ${promo.code} is not active.` };
-
-    setState((prev) => {
-      const existing = prev.carts[currentUser.user_id] ?? { courseIds: [], promoCode: null };
-      return {
-        ...prev,
-        carts: {
-          ...prev.carts,
-          [currentUser.user_id]: { ...existing, promoCode: promo.code },
-        },
-      };
-    });
-    showToast(`Promo code ${promo.code} applied!`, 'success');
-    return { ok: true };
+  const applyPromoCode: AppContextValue['applyPromoCode'] = async (code) => {
+    try {
+      const res = await apiRequest<{ promoCode: PromoCode | null }>('/cart/promo', {
+        method: 'POST',
+        body: { code },
+      });
+      setAppliedPromoCode(res.promoCode);
+      showToast(`Promo code ${res.promoCode?.code || code} applied!`, 'success');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Invalid promo code.' };
+    }
   };
 
-  const removePromoCode = () => {
-    if (!currentUser) return;
-    setState((prev) => {
-      const existing = prev.carts[currentUser.user_id] ?? { courseIds: [], promoCode: null };
-      return {
-        ...prev,
-        carts: {
-          ...prev.carts,
-          [currentUser.user_id]: { ...existing, promoCode: null },
-        },
-      };
-    });
+  const removePromoCode: AppContextValue['removePromoCode'] = async () => {
+    try {
+      await apiRequest('/cart/promo', { method: 'DELETE' });
+      setAppliedPromoCode(null);
+    } catch {
+      // ignore
+    }
   };
 
   // --- ORDERS & PAYMENT ---
-  const createOrder: AppContextValue['createOrder'] = ({
+  const upsertOrderInState = (updated: Order) => {
+    setUserOrders((prev) => {
+      const exists = prev.some((o) => o.order_id === updated.order_id);
+      if (exists) return prev.map((o) => (o.order_id === updated.order_id ? updated : o));
+      return [updated, ...prev];
+    });
+  };
+
+  const refreshOrderByCode: AppContextValue['refreshOrderByCode'] = async (orderCode) => {
+    try {
+      const res = await apiRequest<{ order: Order; refundRequests: RefundRequest[] }>(
+        `/orders/${encodeURIComponent(orderCode)}`
+      );
+      upsertOrderInState(res.order);
+      if (res.refundRequests) {
+        setUserRefundRequests((prev) => {
+          const others = prev.filter((r) => r.order_id !== res.order.order_id);
+          return [...res.refundRequests, ...others];
+        });
+      }
+      return res.order;
+    } catch {
+      return null;
+    }
+  };
+
+  const createOrder: AppContextValue['createOrder'] = async ({
     courseIds,
     paymentMethodCode,
-    tokenSymbol = 'USDT',
-    networkKey = 'sepolia',
+    tokenSymbol = 'USDC',
+    networkKey = 'hardhat',
     promoCode = null,
     regeneratedFromOrderId = null,
   }) => {
-    if (!currentUser || courseIds.length === 0) return null;
-
-    const method =
-      INITIAL_PAYMENT_METHODS.find((m) => m.method_code === paymentMethodCode) ??
-      INITIAL_PAYMENT_METHODS[0];
-    const selectedCourses = courseIds
-      .map((id) => INITIAL_COURSES.find((c) => c.course_id === id))
-      .filter((c): c is Course => Boolean(c));
-
-    if (selectedCourses.length === 0) return null;
-
-    const subtotal = selectedCourses.reduce((sum, c) => sum + c.price_usd, 0);
-    let discount = 0;
-    if (promoCode && promoCode.status === 'Active') {
-      discount =
-        promoCode.discount_type === 'Percentage'
-          ? Number(((subtotal * promoCode.discount_value) / 100).toFixed(2))
-          : Math.min(subtotal, promoCode.discount_value);
+    try {
+      const res = await apiRequest<{ order: Order }>('/orders', {
+        method: 'POST',
+        body: {
+          course_ids: courseIds,
+          payment_method_code: paymentMethodCode,
+          token_symbol: tokenSymbol,
+          network_key: networkKey,
+          promo_code: promoCode?.code || null,
+          regenerated_from_order_id: regeneratedFromOrderId,
+        },
+      });
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast(`Order #${res.order.order_code} created with dedicated BIP44 address!`, 'success');
+      return res.order;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Order creation failed.', 'error');
+      return null;
     }
-    const finalAmount = Number(Math.max(0, subtotal - discount).toFixed(2));
+  };
 
-    const newOrderId = Math.max(...state.orders.map((o) => o.order_id), 15) + 1;
-    const now = new Date();
-    const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-      now.getDate()
-    ).padStart(2, '0')}`;
-    const orderCode = `ORD-${dateStamp}-${String(newOrderId).padStart(3, '0')}`;
-    const expiresAt = new Date(
-      now.getTime() + CONFIRMATION_THRESHOLDS.PAYMENT_WINDOW_MINUTES * 60 * 1000
-    ).toISOString();
+  const cancelOrder: AppContextValue['cancelOrder'] = async (orderCode) => {
+    try {
+      await apiRequest(`/orders/${encodeURIComponent(orderCode)}/cancel`, { method: 'POST' });
+      await loadUserWorkspace();
+      showToast(`Order #${orderCode} cancelled.`, 'info');
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to cancel order.';
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
 
-    const isStablecoin = method.method_code === 'STABLECOIN_ERC20';
-    const derivationIndex = state.nextDerivationIndex;
-    const networkCfg = BLOCKCHAIN_NETWORKS[networkKey];
+  const regenerateOrder: AppContextValue['regenerateOrder'] = async (expiredOrderCode) => {
+    try {
+      const res = await apiRequest<{ order: Order }>(
+        `/orders/${encodeURIComponent(expiredOrderCode)}/regenerate`,
+        { method: 'POST' }
+      );
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast(`Regenerated new order #${res.order.order_code}!`, 'success');
+      return res.order;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not regenerate order.', 'error');
+      return null;
+    }
+  };
 
-    const newOrder: Order = {
-      order_id: newOrderId,
-      order_code: orderCode,
-      user_id: currentUser.user_id,
-      payment_method_id: method.payment_method_id,
-      promo_code_id: promoCode?.promo_code_id ?? null,
-      promo_code_label: promoCode?.code ?? null,
-      regenerated_from_order_id: regeneratedFromOrderId,
-      total_amount_usd: Number(subtotal.toFixed(2)),
-      discount_amount: discount,
-      final_amount: finalAmount,
-      order_status: 'Pending Payment',
-      paid_at: null,
-      created_at: now.toISOString(),
-      expires_at: expiresAt,
-      items: selectedCourses.map((c, idx) => ({
-        order_item_id: newOrderId * 100 + idx + 1,
-        order_id: newOrderId,
-        course_id: c.course_id,
-        unit_price: c.price_usd,
-      })),
-      hd_wallet: isStablecoin
-        ? {
-            wallet_id: newOrderId,
-            order_id: newOrderId,
-            derivation_index: derivationIndex,
-            wallet_address: generateBip44MockAddress(derivationIndex),
-            network: networkCfg.shortName,
-            token_symbol: tokenSymbol,
-            expected_amount: finalAmount,
-            wallet_status: 'Active',
-            created_at: now.toISOString(),
-          }
-        : null,
-      transactions: [],
-    };
-
-    const newNoti: AppNotification = {
-      notification_id: Math.max(...state.notifications.map((n) => n.notification_id), 10) + 1,
-      user_id: currentUser.user_id,
-      title: `Order #${orderCode} Created — Awaiting Payment`,
-      content: isStablecoin
-        ? `Send exactly ${finalAmount.toFixed(2)} ${tokenSymbol} on ${networkCfg.shortName} within 15 minutes.`
-        : `Complete your ${method.method_name} payment of $${finalAmount.toFixed(2)} USD to unlock your courses.`,
-      type: 'Order',
-      is_read: false,
-      created_at: now.toISOString(),
-      action_label: 'Complete Payment',
-      action_link: `/payment/${orderCode}`,
-    };
-
-    setState((prev) => {
-      const existingCart = prev.carts[currentUser.user_id] ?? { courseIds: [], promoCode: null };
-      const remainingCartIds = existingCart.courseIds.filter((id) => !courseIds.includes(id));
-      return {
-        ...prev,
-        nextDerivationIndex: isStablecoin ? prev.nextDerivationIndex + 1 : prev.nextDerivationIndex,
-        orders: [newOrder, ...prev.orders],
-        notifications: [newNoti, ...prev.notifications],
-        carts: {
-          ...prev.carts,
-          [currentUser.user_id]: {
-            courseIds: remainingCartIds,
-            promoCode: remainingCartIds.length > 0 ? existingCart.promoCode : null,
+  const recordOnchainDeposit: AppContextValue['recordOnchainDeposit'] = async (orderCode, tx) => {
+    try {
+      const res = await apiRequest<{ order: Order }>(
+        `/orders/${encodeURIComponent(orderCode)}/report-tx`,
+        {
+          method: 'POST',
+          body: {
+            tx_hash: tx.txHash,
+            from_address: tx.fromAddress,
+            amount_received: tx.amountReceived,
+            block_number: tx.blockNumber,
+            token_contract: tx.tokenContract,
+            confirmations: tx.initialConfirmations ?? 2,
           },
-        },
-      };
-    });
-
-    showToast(`Order #${orderCode} generated!`, 'success');
-    return newOrder;
-  };
-
-  const cancelOrder = (orderCode: string) => {
-    const order = getOrderByCode(orderCode);
-    if (!order) return { ok: false, error: 'Order not found.' };
-    if (order.order_status !== 'Pending Payment') {
-      return { ok: false, error: 'Only unpaid orders without detected deposits can be cancelled.' };
-    }
-    setState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((o) =>
-        o.order_code === order.order_code
-          ? {
-              ...o,
-              order_status: 'Cancelled',
-              hd_wallet: o.hd_wallet ? { ...o.hd_wallet, wallet_status: 'Expired' } : null,
-            }
-          : o
-      ),
-    }));
-    showToast(`Order #${order.order_code} has been cancelled.`, 'info');
-    return { ok: true };
-  };
-
-  const regenerateOrder = (expiredOrderCode: string) => {
-    const oldOrder = getOrderByCode(expiredOrderCode);
-    if (!oldOrder) return null;
-    const method =
-      INITIAL_PAYMENT_METHODS.find((m) => m.payment_method_id === oldOrder.payment_method_id) ??
-      INITIAL_PAYMENT_METHODS[0];
-    return createOrder({
-      courseIds: oldOrder.items.map((i) => i.course_id),
-      paymentMethodCode: method.method_code,
-      tokenSymbol: oldOrder.hd_wallet?.token_symbol ?? 'USDC',
-      networkKey: oldOrder.hd_wallet?.network.toLowerCase().includes('hardhat') ? 'hardhat' : 'sepolia',
-      promoCode: null,
-      regeneratedFromOrderId: oldOrder.order_id,
-    });
-  };
-
-  const syncEnrollmentsForOrder = (
-    prevEnrollments: Enrollment[],
-    order: Order,
-    accessStatus: 'Provisional' | 'Active' | 'Revoked',
-    confirmations: number
-  ): Enrollment[] => {
-    const updated = [...prevEnrollments];
-    let maxId = Math.max(...updated.map((e) => e.enrollment_id), 20);
-    const now = new Date().toISOString();
-
-    for (const item of order.items) {
-      const idx = updated.findIndex(
-        (e) => e.user_id === order.user_id && e.course_id === item.course_id
+        }
       );
-      if (idx >= 0) {
-        updated[idx] = {
-          ...updated[idx],
-          order_id: order.order_id,
-          access_status: accessStatus,
-          confirmations,
-        };
-      } else {
-        maxId += 1;
-        updated.push({
-          enrollment_id: maxId,
-          user_id: order.user_id,
-          course_id: item.course_id,
-          order_id: order.order_id,
-          access_status: accessStatus,
-          enrolled_at: now,
-          completed_lectures: [],
-          progress_percent: 0,
-          last_accessed_at: null,
-          confirmations,
-        });
-      }
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast(`On-chain deposit recorded for #${orderCode}!`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to record deposit.', 'error');
     }
-    return updated;
   };
 
-  const recordOnchainDeposit: AppContextValue['recordOnchainDeposit'] = (orderCode, tx) => {
-    const order = getOrderByCode(orderCode);
-    if (!order || !order.hd_wallet) return;
-
-    const confirmations = tx.initialConfirmations ?? 1;
-    const isFinal = confirmations >= CONFIRMATION_THRESHOLDS.FINALITY;
-    const isProvisional = confirmations >= CONFIRMATION_THRESHOLDS.PROVISIONAL;
-    const now = new Date().toISOString();
-
-    const newTx = {
-      tx_id: Date.now(),
-      wallet_id: order.hd_wallet.wallet_id,
-      tx_hash: tx.txHash,
-      from_address: tx.fromAddress,
-      to_address: order.hd_wallet.wallet_address,
-      token_contract: tx.tokenContract,
-      amount_received: tx.amountReceived,
-      block_number: tx.blockNumber,
-      confirmations,
-      tx_status: isFinal ? ('Confirmed' as const) : ('Confirming' as const),
-      exception_reason: null,
-      detected_at: now,
-    };
-
-    setState((prev) => {
-      const updatedOrders = prev.orders.map((o) =>
-        o.order_code === order.order_code
-          ? {
-              ...o,
-              order_status: isFinal ? ('Paid' as const) : ('Confirming' as const),
-              paid_at: isFinal ? now : o.paid_at,
-              hd_wallet: o.hd_wallet
-                ? { ...o.hd_wallet, wallet_status: isFinal ? ('Paid' as const) : ('Active' as const) }
-                : null,
-              transactions: [newTx, ...(o.transactions ?? [])],
-            }
-          : o
-      );
-
-      let updatedEnrollments = prev.enrollments;
-      const newNotifications = [...prev.notifications];
-      if (isFinal || isProvisional) {
-        updatedEnrollments = syncEnrollmentsForOrder(
-          prev.enrollments,
-          order,
-          isFinal ? 'Active' : 'Provisional',
-          confirmations
-        );
-        newNotifications.unshift({
-          notification_id: Math.max(...prev.notifications.map((n) => n.notification_id), 20) + 1,
-          user_id: order.user_id,
-          title: isFinal
-            ? `40-Block Finality Reached — Order #${order.order_code} Paid`
-            : `Provisional Access Unlocked (${confirmations}/40 Blocks)`,
-          content: isFinal
-            ? `Your ${tx.amountReceived.toFixed(2)} ${order.hd_wallet?.token_symbol} payment is finalized. Enrollment is now Active and certificate eligibility is unlocked.`
-            : `Deposit detected for Order #${order.order_code}. Full course lectures are unlocked in My Learning while final confirmations complete.`,
-          type: 'Payment',
-          is_read: false,
-          created_at: now,
-          action_label: isFinal ? 'View Order Details' : 'Go to My Learning',
-          action_link: isFinal ? `/orders/${order.order_code}` : '/my-learning',
-        });
-      }
-
-      return {
-        ...prev,
-        orders: updatedOrders,
-        enrollments: updatedEnrollments,
-        notifications: newNotifications,
-      };
-    });
-
-    showToast(
-      isFinal
-        ? `Order #${order.order_code} finalized (40/40 blocks)!`
-        : `On-chain deposit detected (${confirmations}/40 blocks).`,
-      'success'
-    );
-  };
-
-  const advanceConfirmations = (orderCode: string, targetConfirmations: number) => {
-    const order = getOrderByCode(orderCode);
-    if (!order || !order.hd_wallet) return;
-
-    const existingTx = order.transactions?.[0];
-    if (!existingTx) {
-      recordOnchainDeposit(orderCode, {
-        txHash: generateMockTxHash(order.order_id),
-        fromAddress: '0xc5ca37E3876aa7e73b3473De556c724F670c9F92',
-        amountReceived: order.final_amount,
-        blockNumber: 7105100 + order.order_id,
-        tokenContract:
-          order.hd_wallet.token_symbol === 'USDC'
-            ? BLOCKCHAIN_NETWORKS.sepolia.contracts.USDC
-            : BLOCKCHAIN_NETWORKS.sepolia.contracts.USDT,
-        initialConfirmations: targetConfirmations,
-      });
-      return;
-    }
-
-    const isFinal = targetConfirmations >= CONFIRMATION_THRESHOLDS.FINALITY;
-    const isProvisional = targetConfirmations >= CONFIRMATION_THRESHOLDS.PROVISIONAL;
-    const now = new Date().toISOString();
-
-    setState((prev) => {
-      const updatedOrders = prev.orders.map((o) => {
-        if (o.order_code !== order.order_code) return o;
-        return {
-          ...o,
-          order_status: isFinal ? ('Paid' as const) : ('Confirming' as const),
-          paid_at: isFinal ? now : o.paid_at,
-          hd_wallet: o.hd_wallet
-            ? { ...o.hd_wallet, wallet_status: isFinal ? ('Swept' as const) : ('Active' as const) }
-            : null,
-          transactions: (o.transactions ?? []).map((t, idx) =>
-            idx === 0
-              ? {
-                  ...t,
-                  confirmations: targetConfirmations,
-                  tx_status: isFinal ? ('Confirmed' as const) : ('Confirming' as const),
-                }
-              : t
-          ),
-        };
-      });
-
-      const updatedEnrollments =
-        isFinal || isProvisional
-          ? syncEnrollmentsForOrder(
-              prev.enrollments,
-              order,
-              isFinal ? 'Active' : 'Provisional',
-              targetConfirmations
-            )
-          : prev.enrollments;
-
-      const newNoti: AppNotification = {
-        notification_id: Math.max(...prev.notifications.map((n) => n.notification_id), 20) + 1,
-        user_id: order.user_id,
-        title: isFinal
-          ? `40-Block Finality Reached — Order #${order.order_code} Paid`
-          : `Provisional Access Unlocked (${targetConfirmations}/40 Blocks)`,
-        content: isFinal
-          ? `Order #${order.order_code} reached ${targetConfirmations}/40 confirmations. Full Active status & certificate unlocked, Auto-Sweep triggered.`
-          : `Order #${order.order_code} reached ${targetConfirmations}/40 confirmations. You can start watching lectures in My Learning immediately!`,
-        type: 'Payment',
-        is_read: false,
-        created_at: now,
-        action_label: isFinal ? 'View Order Details' : 'Go to My Learning',
-        action_link: isFinal ? `/orders/${order.order_code}` : '/my-learning',
-      };
-
-      return {
-        ...prev,
-        orders: updatedOrders,
-        enrollments: updatedEnrollments,
-        notifications: [newNoti, ...prev.notifications],
-      };
-    });
-
-    showToast(
-      isFinal
-        ? `40/40 Blocks Confirmed! Order finalized & Certificate unlocked.`
-        : `Provisional Access Unlocked (${targetConfirmations}/40 blocks)!`,
-      'success'
-    );
-  };
-
-  const simulatePaymentException = (
-    orderCode: string,
-    reason: ExceptionReason,
-    receivedAmount?: number
+  const advanceConfirmations: AppContextValue['advanceConfirmations'] = async (
+    orderCode,
+    targetConfirmations
   ) => {
-    const order = getOrderByCode(orderCode);
-    if (!order || !order.hd_wallet) return;
-    const now = new Date().toISOString();
-    const amount =
-      receivedAmount ?? (reason === 'UNDERPAYMENT' ? Number((order.final_amount * 0.7).toFixed(2)) : order.final_amount);
-
-    const exTx = {
-      tx_id: Date.now(),
-      wallet_id: order.hd_wallet.wallet_id,
-      tx_hash: generateMockTxHash(order.order_id + 90),
-      fromAddress: '0xc5ca37E3876aa7e73b3473De556c724F670c9F92',
-      from_address: '0xc5ca37E3876aa7e73b3473De556c724F670c9F92',
-      to_address: order.hd_wallet.wallet_address,
-      token_contract:
-        reason === 'WRONG_TOKEN'
-          ? '0xBAD0000000000000000000000000000000000000'
-          : BLOCKCHAIN_NETWORKS.sepolia.contracts.USDC,
-      amount_received: amount,
-      block_number: 7105200,
-      confirmations: 2,
-      tx_status: 'Exception' as const,
-      exception_reason: reason,
-      detected_at: now,
-    };
-
-    setState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((o) =>
-        o.order_code === order.order_code
-          ? { ...o, order_status: 'Payment Exception', transactions: [exTx, ...(o.transactions ?? [])] }
-          : o
-      ),
-      enrollments:
-        reason === 'CHAIN_REORG'
-          ? syncEnrollmentsForOrder(prev.enrollments, order, 'Revoked', 0)
-          : prev.enrollments,
-      notifications: [
-        {
-          notification_id: Math.max(...prev.notifications.map((n) => n.notification_id), 20) + 1,
-          user_id: order.user_id,
-          title: `Payment Exception Detected — ${reason} on #${order.order_code}`,
-          content:
-            reason === 'UNDERPAYMENT'
-              ? `Received ${amount.toFixed(2)} ${order.hd_wallet?.token_symbol} instead of ${order.final_amount.toFixed(2)}. Please contact Live Support to reconcile.`
-              : `Transaction flagged with ${reason}. Please inspect details or contact Live Support.`,
-          type: 'System_Alert',
-          is_read: false,
-          created_at: now,
-          action_label: 'View Details',
-          action_link: `/orders/${order.order_code}`,
-        },
-        ...prev.notifications,
-      ],
-    }));
-
-    showToast(`Payment Exception flagged: ${reason}`, 'error');
+    try {
+      const action = targetConfirmations >= 40 ? 'advance_40' : 'advance_2';
+      const res = await apiRequest<{ order: Order }>(
+        `/orders/${encodeURIComponent(orderCode)}/simulate`,
+        { method: 'POST', body: { action } }
+      );
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast(
+        targetConfirmations >= 40
+          ? '40/40 Blocks Confirmed! Order finalized & Certificate unlocked.'
+          : 'Provisional Access Unlocked (2/40 blocks)!',
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Simulation failed.', 'error');
+    }
   };
 
-  const simulateOrderExpiry = (orderCode: string) => {
-    const order = getOrderByCode(orderCode);
-    if (!order || order.order_status !== 'Pending Payment') return;
-    setState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((o) =>
-        o.order_code === order.order_code
-          ? {
-              ...o,
-              order_status: 'Expired',
-              expires_at: new Date(Date.now() - 1000).toISOString(),
-              hd_wallet: o.hd_wallet ? { ...o.hd_wallet, wallet_status: 'Expired' } : null,
-            }
-          : o
-      ),
-    }));
-    showToast(`Order #${order.order_code} expired (15m payment window elapsed).`, 'warning');
+  const simulatePaymentException: AppContextValue['simulatePaymentException'] = async (
+    orderCode,
+    reason
+  ) => {
+    try {
+      const action = reason === 'CHAIN_REORG' ? 'chain_reorg' : 'underpayment';
+      const res = await apiRequest<{ order: Order }>(
+        `/orders/${encodeURIComponent(orderCode)}/simulate`,
+        { method: 'POST', body: { action } }
+      );
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast(`Payment Exception flagged: ${reason}`, 'error');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Exception simulation failed.', 'error');
+    }
   };
 
-  const confirmVietQRPayment = (orderCode: string) => {
-    const order = getOrderByCode(orderCode);
-    if (!order) return;
-    const now = new Date().toISOString();
-    setState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((o) =>
-        o.order_code === order.order_code ? { ...o, order_status: 'Paid', paid_at: now } : o
-      ),
-      enrollments: syncEnrollmentsForOrder(prev.enrollments, order, 'Active', 40),
-      notifications: [
-        {
-          notification_id: Math.max(...prev.notifications.map((n) => n.notification_id), 20) + 1,
-          user_id: order.user_id,
-          title: `VietQR Payment Confirmed — Order #${order.order_code}`,
-          content: `Your bank transfer of $${order.final_amount.toFixed(2)} USD was confirmed. Courses are now Active in My Learning.`,
-          type: 'Payment',
-          is_read: false,
-          created_at: now,
-          action_label: 'Go to My Learning',
-          action_link: '/my-learning',
-        },
-        ...prev.notifications,
-      ],
-    }));
-    showToast(`Payment confirmed! Courses unlocked in My Learning.`, 'success');
+  const simulateOrderExpiry: AppContextValue['simulateOrderExpiry'] = async (orderCode) => {
+    try {
+      const res = await apiRequest<{ order: Order }>(
+        `/orders/${encodeURIComponent(orderCode)}/simulate`,
+        { method: 'POST', body: { action: 'expire' } }
+      );
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast(`Order #${orderCode} expired (15m window elapsed).`, 'warning');
+    } catch {
+      // ignore
+    }
+  };
+
+  const confirmVietQRPayment: AppContextValue['confirmVietQRPayment'] = async (orderCode) => {
+    try {
+      const res = await apiRequest<{ order: Order }>(
+        `/orders/${encodeURIComponent(orderCode)}/vietqr-confirm`,
+        { method: 'POST' }
+      );
+      upsertOrderInState(res.order);
+      await loadUserWorkspace();
+      showToast('VietQR payment confirmed! Courses unlocked.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to confirm VietQR.', 'error');
+    }
   };
 
   // --- LEARNING ---
-  const toggleLessonComplete = (courseId: number, lessonId: string) => {
-    if (!currentUser) return;
-    const course = INITIAL_COURSES.find((c) => c.course_id === courseId);
+  const toggleLessonComplete: AppContextValue['toggleLessonComplete'] = async (
+    courseId,
+    lessonId
+  ) => {
+    const course = courses.find((c) => c.course_id === courseId);
     const totalLessons = course
       ? course.modules.reduce((acc, m) => acc + m.lessons.length, 0)
       : 4;
-
-    setState((prev) => ({
-      ...prev,
-      enrollments: prev.enrollments.map((e) => {
-        if (e.user_id !== currentUser.user_id || e.course_id !== courseId) return e;
-        const exists = e.completed_lectures.includes(lessonId);
-        const nextCompleted = exists
-          ? e.completed_lectures.filter((l) => l !== lessonId)
-          : [...e.completed_lectures, lessonId];
-        const percent = Math.min(100, Math.round((nextCompleted.length / Math.max(1, totalLessons)) * 100));
-        return {
-          ...e,
-          completed_lectures: nextCompleted,
-          progress_percent: percent,
-          last_accessed_at: new Date().toISOString(),
-        };
-      }),
-    }));
+    try {
+      const res = await apiRequest<{
+        completed_lectures: string[];
+        progress_percent: number;
+      }>(`/enrollments/${courseId}/progress`, {
+        method: 'PATCH',
+        body: { lesson_id: lessonId, total_lessons: totalLessons },
+      });
+      setUserEnrollments((prev) =>
+        prev.map((e) =>
+          e.course_id === courseId
+            ? {
+                ...e,
+                completed_lectures: res.completed_lectures,
+                progress_percent: res.progress_percent,
+              }
+            : e
+        )
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save progress.', 'error');
+    }
   };
 
   // --- REFUNDS ---
-  const getRefundsForOrder = (orderId: number) =>
-    state.refundRequests.filter((r) => r.order_id === orderId);
-
-  const submitRefundRequest: AppContextValue['submitRefundRequest'] = ({
+  const submitRefundRequest: AppContextValue['submitRefundRequest'] = async ({
     orderId,
     reason,
     destinationAddress,
   }) => {
-    if (!currentUser) return { ok: false, error: 'Please sign in first.' };
-    const order = state.orders.find((o) => o.order_id === orderId);
+    const order = userOrders.find((o) => o.order_id === orderId);
     if (!order) return { ok: false, error: 'Order not found.' };
-    if (order.order_status !== 'Paid') {
-      return {
-        ok: false,
-        error: 'Refund requests are only available for finalized Paid orders (≥ 40 confirmations).',
-      };
-    }
-    if (!reason.trim()) return { ok: false, error: 'Please provide a reason for your refund request.' };
-    if (!destinationAddress.trim()) {
-      return { ok: false, error: 'Please enter a valid 0x wallet address or bank account for refund payout.' };
-    }
-
-    const now = new Date().toISOString();
-    const newRefund: RefundRequest = {
-      refund_id: Math.max(...state.refundRequests.map((r) => r.refund_id), 10) + 1,
-      order_id: order.order_id,
-      user_id: currentUser.user_id,
-      reason: reason.trim(),
-      refund_amount: order.final_amount,
-      destination_address: destinationAddress.trim(),
-      refund_status: 'Pending',
-      refund_tx_hash: null,
-      reviewed_by: null,
-      admin_note: null,
-      created_at: now,
-      resolved_at: null,
-    };
-
-    setState((prev) => ({
-      ...prev,
-      refundRequests: [newRefund, ...prev.refundRequests],
-      notifications: [
+    try {
+      const res = await apiRequest<{ refund: RefundRequest }>(
+        `/orders/${encodeURIComponent(order.order_code)}/refund`,
         {
-          notification_id: Math.max(...prev.notifications.map((n) => n.notification_id), 20) + 1,
-          user_id: currentUser.user_id,
-          title: `Refund Request Submitted — #${order.order_code}`,
-          content: `Your refund request for $${order.final_amount.toFixed(2)} is now Pending review by Sales & Finance.`,
-          type: 'Order',
-          is_read: false,
-          created_at: now,
-          action_label: 'View Order Details',
-          action_link: `/orders/${order.order_code}`,
-        },
-        ...prev.notifications,
-      ],
-    }));
-
-    showToast('Refund request submitted and is now Pending review.', 'success');
-    return { ok: true };
+          method: 'POST',
+          body: { reason, destination_address: destinationAddress },
+        }
+      );
+      setUserRefundRequests((prev) => [res.refund, ...prev]);
+      await loadUserWorkspace();
+      showToast('Refund request submitted and saved to MySQL.', 'success');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Refund submission failed.' };
+    }
   };
 
   // --- NOTIFICATIONS ---
-  const toggleNotificationRead = (notificationId: number) => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) =>
-        n.notification_id === notificationId ? { ...n, is_read: !n.is_read } : n
-      ),
-    }));
+  const toggleNotificationRead: AppContextValue['toggleNotificationRead'] = async (
+    notificationId
+  ) => {
+    try {
+      const res = await apiRequest<{ is_read: boolean }>(
+        `/notifications/${notificationId}/read`,
+        { method: 'PATCH' }
+      );
+      setUserNotifications((prev) =>
+        prev.map((n) =>
+          n.notification_id === notificationId ? { ...n, is_read: res.is_read } : n
+        )
+      );
+    } catch {
+      // ignore
+    }
   };
 
-  const markAllNotificationsRead = () => {
-    if (!currentUser) return;
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) =>
-        n.user_id === currentUser.user_id ? { ...n, is_read: true } : n
-      ),
-    }));
-    showToast('All notifications marked as read.', 'info');
+  const markAllNotificationsRead: AppContextValue['markAllNotificationsRead'] = async () => {
+    try {
+      await apiRequest('/notifications/read-all', { method: 'PATCH' });
+      setUserNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      showToast('All notifications marked as read.', 'info');
+    } catch {
+      // ignore
+    }
   };
 
-  // --- CHAT ---
+  // --- LIVE CHAT ---
   const activeConversation = useMemo(() => {
     if (!currentUser) return null;
-    const found = state.conversations.find((c) => c.customer_id === currentUser.user_id);
+    const found = conversations[0];
     if (found) {
       return {
         ...found,
         context_order_code: chatContext.orderCode ?? found.context_order_code,
-        context_label: chatContext.label ?? found.context_label,
+        context_label:
+          chatContext.label ??
+          found.context_label ??
+          'Course Live Support • Connected to Sales & Web3 Tech Team',
       };
     }
     return {
-      conversation_id: 999,
+      conversation_id: 0,
       conversation_type: 'Customer_Support' as const,
       customer_id: currentUser.user_id,
       sales_id: 7,
@@ -1111,20 +731,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       context_label: chatContext.label ?? 'Course Live Support • Sales & Web3 Tech Team',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      messages: [
-        {
-          message_id: 1,
-          conversation_id: 999,
-          sender_id: 7,
-          sender_name: 'Support',
-          sender_role: 'Sales' as const,
-          content: `Hi ${currentUser.full_name}! How can we assist you with your courses or Stablecoin payments today?`,
-          image_url: null,
-          sent_at: new Date().toISOString(),
-        },
-      ],
+      messages: [],
     };
-  }, [state.conversations, currentUser, chatContext]);
+  }, [conversations, currentUser, chatContext]);
 
   const openChat = (contextOrderCode?: string, contextLabel?: string) => {
     if (!currentUser) {
@@ -1139,110 +748,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const closeChat = () => setChatOpen(false);
 
-  const sendChatMessage = (content: string, imageUrl?: string | null) => {
+  const sendChatMessage: AppContextValue['sendChatMessage'] = async (content, imageUrl) => {
     if (!currentUser || (!content.trim() && !imageUrl)) return;
-    const now = new Date().toISOString();
-    const userMsg: ChatMessage = {
-      message_id: Date.now(),
-      conversation_id: activeConversation?.conversation_id ?? 1,
-      sender_id: currentUser.user_id,
-      sender_name: 'You',
-      sender_role: 'Customer',
-      content: content.trim(),
-      image_url: imageUrl ?? null,
-      sent_at: now,
-    };
-
-    setState((prev) => {
-      const exists = prev.conversations.some((c) => c.customer_id === currentUser.user_id);
-      if (exists) {
-        return {
-          ...prev,
-          conversations: prev.conversations.map((c) =>
-            c.customer_id === currentUser.user_id
-              ? {
-                  ...c,
-                  context_order_code: chatContext.orderCode ?? c.context_order_code,
-                  context_label: chatContext.label ?? c.context_label,
-                  updated_at: now,
-                  messages: [...c.messages, userMsg],
-                }
-              : c
-          ),
-        };
-      }
-      const newConv: Conversation = {
-        ...(activeConversation as Conversation),
-        conversation_id: Math.max(...prev.conversations.map((c) => c.conversation_id), 10) + 1,
-        messages: [...(activeConversation?.messages ?? []), userMsg],
-        updated_at: now,
-      };
-      return { ...prev, conversations: [newConv, ...prev.conversations] };
-    });
-
-    // Simulated helpful Sales/Tech auto-reply after 900ms for smooth demo experience
-    setTimeout(() => {
-      const replyLower = content.toLowerCase();
-      let autoReply =
-        'Thanks for reaching out! Our Sales & Web3 Support specialist has received your message and is checking your account right now.';
-      if (replyLower.includes('refund')) {
-        autoReply =
-          'For finalized Paid orders (40/40 confirmations), you can click "Request Refund" directly on the Order Detail page and track status there.';
-      } else if (replyLower.includes('underpay') || replyLower.includes('wrong') || replyLower.includes('token') || replyLower.includes('tx')) {
-        autoReply =
-          'I am escalating this thread to our Blockchain Technician (Truong Quyen) to verify your TxHash on Sepolia Etherscan and reconcile your order.';
-      } else if (replyLower.includes('block') || replyLower.includes('confirm')) {
-        autoReply =
-          'Provisional access unlocks automatically at 2 block confirmations, and full certificate finality completes at 40 blocks!';
-      }
-
-      const botMsg: ChatMessage = {
-        message_id: Date.now() + 1,
-        conversation_id: activeConversation?.conversation_id ?? 1,
-        sender_id: 7,
-        sender_name: 'Support',
-        sender_role: 'Sales',
-        content: autoReply,
-        image_url: null,
-        sent_at: new Date().toISOString(),
-      };
-
-      setState((prev) => ({
-        ...prev,
-        conversations: prev.conversations.map((c) =>
-          c.customer_id === currentUser.user_id
-            ? { ...c, updated_at: botMsg.sent_at, messages: [...c.messages, botMsg] }
-            : c
-        ),
-      }));
-    }, 900);
+    try {
+      const convId = activeConversation?.conversation_id || undefined;
+      await apiRequest('/chat/messages', {
+        method: 'POST',
+        body: {
+          conversation_id: convId || undefined,
+          content: content.trim(),
+          image_url: imageUrl ?? null,
+        },
+      });
+      await loadUserWorkspace();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to send message.', 'error');
+    }
   };
 
   const resetDemoData = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState({
-      currentUserId: 1,
-      users: INITIAL_USERS,
-      passwords: { ...DEMO_PASSWORDS },
-      carts: INITIAL_CARTS,
-      orders: INITIAL_ORDERS,
-      enrollments: INITIAL_ENROLLMENTS,
-      notifications: INITIAL_NOTIFICATIONS,
-      conversations: INITIAL_CONVERSATIONS,
-      refundRequests: INITIAL_REFUND_REQUESTS,
-      nextDerivationIndex: 13,
-    });
-    showToast('Demo database reset to initial g6_stablecoin records.', 'info');
+    loadPublicCatalog();
+    if (currentUser) loadUserWorkspace();
+    showToast('Refreshed live data from MySQL XAMPP (g6_stablecoin).', 'info');
   };
 
   return (
     <AppContext.Provider
       value={{
-        categories: INITIAL_CATEGORIES,
-        courses: INITIAL_COURSES,
+        categories,
+        courses,
         publishedCourses,
         promoCodes: INITIAL_PROMO_CODES,
-        paymentMethods: INITIAL_PAYMENT_METHODS,
+        paymentMethods,
         currentUser,
         signIn,
         signUp,
@@ -1250,7 +787,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         logout,
         updateProfile,
         changePassword,
-        cartCourseIds: currentCartEntry.courseIds,
+        cartCourseIds,
         selectedCartCourseIds: selectedCartIds,
         appliedPromoCode,
         addToCart,
@@ -1261,6 +798,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removePromoCode,
         userOrders,
         getOrderByCode,
+        refreshOrderByCode,
         createOrder,
         cancelOrder,
         regenerateOrder,
