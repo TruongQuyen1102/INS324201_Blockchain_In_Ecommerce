@@ -135,7 +135,7 @@ export const SalesCourseFormPage: React.FC<SalesCourseFormPageProps> = ({ mode }
       if (!dataUrl) return;
       setUploadingThumb(true);
       try {
-        const res = await salesApiRequest<{ url: string }>('/api/sales/courses/upload-thumbnail', {
+        const res = await salesApiRequest<{ url: string }>('/sales/courses/upload-thumbnail', {
           method: 'POST',
           body: { dataUrl, filename: file.name },
         });
