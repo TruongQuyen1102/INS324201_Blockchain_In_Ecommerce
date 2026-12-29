@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowLeftRight,
   Camera,
+  ImagePlus,
   Plus,
   RefreshCw,
   Trash2,
@@ -12,6 +13,7 @@ import {
 import { useSales } from '../../context/SalesContext';
 import { SALES_CATEGORIES, type SalesLecture } from '../../data/salesMockDb';
 import { CourseThumbnail } from '../../components/common/CourseThumbnail';
+import { salesApiRequest } from '../../services/salesApiClient';
 import type { CourseVisibility, DifficultyLevel } from '../../types';
 
 interface SalesCourseFormPageProps {
@@ -32,6 +34,14 @@ export const SalesCourseFormPage: React.FC<SalesCourseFormPageProps> = ({ mode }
   const [categoryId, setCategoryId] = useState<number>(existing?.category_id ?? 1);
   const [level, setLevel] = useState<DifficultyLevel>(existing?.difficulty_level ?? 'Intermediate');
   const [instructor, setInstructor] = useState(existing?.instructor_name ?? '');
+  const [thumbnailUrl, setThumbnailUrl] = useState<string>(
+    existing?.thumbnail_url && !existing.thumbnail_url.includes('cdn.g6.edu')
+      ? existing.thumbnail_url
+      : ''
+  );
+  const [uploadingThumb, setUploadingThumb] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [description, setDescription] = useState(existing?.description ?? '');
   const [highlights, setHighlights] = useState<string[]>(
     existing?.highlights ?? ['Solidity', 'ERC-20', 'Sepolia Testnet']
@@ -106,6 +116,40 @@ export const SalesCourseFormPage: React.FC<SalesCourseFormPageProps> = ({ mode }
     setLectures((prev) => prev.filter((l) => l.id !== id));
   };
 
+  const handleThumbnailFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Please select a valid image file (PNG, JPG, WEBP, or GIF).');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setUploadError('Image must be 4MB or smaller.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      setUploadingThumb(true);
+      try {
+        const res = await salesApiRequest<{ url: string }>('/api/sales/courses/upload-thumbnail', {
+          method: 'POST',
+          body: JSON.stringify({ dataUrl, filename: file.name }),
+        });
+        setThumbnailUrl(res.url);
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : 'Failed to upload image.');
+      } finally {
+        setUploadingThumb(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !instructor.trim() || !code.trim()) return;
@@ -130,6 +174,7 @@ export const SalesCourseFormPage: React.FC<SalesCourseFormPageProps> = ({ mode }
         ],
       price_usd: numericUsd,
       price_stablecoin: numericStable,
+      thumbnail_url: thumbnailUrl.trim() || null,
       visibility_status: visibility,
       lectures,
     };
@@ -332,6 +377,52 @@ export const SalesCourseFormPage: React.FC<SalesCourseFormPageProps> = ({ mode }
                     <option value="Advanced">Advanced</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#002761] mb-1.5">
+                  Course Cover Image <span className="font-normal text-[#64748B]">(Optional — defaults to Auto Theme)</span>
+                </label>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleThumbnailFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingThumb}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#0056D2] bg-[#EBF3FF] hover:bg-[#DCEBFF] text-[#0056D2] text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                    {uploadingThumb ? 'Uploading...' : 'Upload Image'}
+                  </button>
+                  <input
+                    type="url"
+                    value={thumbnailUrl}
+                    onChange={(e) => {
+                      setUploadError(null);
+                      setThumbnailUrl(e.target.value);
+                    }}
+                    placeholder="Or paste image URL (https://...)"
+                    className="flex-1 px-3.5 py-2.5 rounded-lg border border-[#DAE1ED] text-sm focus:outline-none focus:border-[#0056D2]"
+                  />
+                  {thumbnailUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setThumbnailUrl('')}
+                      className="px-3 py-2.5 rounded-lg border border-[#DAE1ED] text-xs font-semibold text-[#64748B] hover:text-[#D32F2F] hover:border-[#D32F2F] cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                {uploadError && (
+                  <p className="text-xs font-semibold text-[#D32F2F] mt-1.5">{uploadError}</p>
+                )}
               </div>
 
               <div>
@@ -590,10 +681,16 @@ export const SalesCourseFormPage: React.FC<SalesCourseFormPageProps> = ({ mode }
             {/* Preview Card */}
             <div className="rounded-xl border border-[#DAE1ED] overflow-hidden bg-white">
               <div className="relative">
-                <CourseThumbnail categoryId={categoryId} className="h-36" />
+                <CourseThumbnail
+                  categoryId={categoryId}
+                  courseCode={code}
+                  title={title}
+                  thumbnailUrl={thumbnailUrl || null}
+                  className="h-36"
+                />
                 <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F172A]/85 text-white text-[11px] font-semibold">
                   <Camera className="w-3 h-3" />
-                  Auto Theme
+                  {thumbnailUrl ? 'Custom Cover' : 'Auto Theme'}
                 </span>
               </div>
               <div className="p-4 space-y-2.5">

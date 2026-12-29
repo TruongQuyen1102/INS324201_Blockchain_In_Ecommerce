@@ -1,7 +1,10 @@
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const { pool } = require('../../config/db');
 
 const router = express.Router();
+const THUMB_DIR = path.join(__dirname, '..', '..', '..', 'uploads', 'thumbnails');
 
 function formatShortDate(dt) {
   if (!dt) return null;
@@ -77,6 +80,7 @@ function mapCourseRow(row) {
         : ['Core Architecture & Hands-On Practice', 'Verified Completion Certificate'],
     price_usd: Number(row.price_usd),
     price_stablecoin: Number(row.price_stablecoin),
+    thumbnail_url: row.thumbnail_url || null,
     rating: Number(row.rating || 0),
     visibility_status: row.visibility_status,
     published_at: formatShortDate(row.published_at),
@@ -109,6 +113,35 @@ router.get('/', async (_req, res) => {
   } catch (err) {
     console.error('Sales get courses error:', err);
     return res.status(500).json({ message: 'Failed to load catalog courses.' });
+  }
+});
+
+// POST /api/sales/courses/upload-thumbnail — upload course cover image (base64 dataUrl)
+router.post('/upload-thumbnail', async (req, res) => {
+  try {
+    const { dataUrl } = req.body || {};
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return res.status(400).json({ message: 'Missing image dataUrl.' });
+    }
+    const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+    if (!match) {
+      return res.status(400).json({ message: 'Unsupported image format. Use PNG, JPG, WEBP, or GIF.' });
+    }
+    const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 4 * 1024 * 1024) {
+      return res.status(400).json({ message: 'Image must be 4MB or smaller.' });
+    }
+
+    fs.mkdirSync(THUMB_DIR, { recursive: true });
+    const fileName = `course-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    fs.writeFileSync(path.join(THUMB_DIR, fileName), buffer);
+
+    const url = `${req.protocol}://${req.get('host')}/uploads/thumbnails/${fileName}`;
+    return res.status(201).json({ url });
+  } catch (err) {
+    console.error('Upload thumbnail error:', err);
+    return res.status(500).json({ message: 'Failed to upload course thumbnail.' });
   }
 });
 
@@ -270,12 +303,14 @@ router.put('/:courseCode', async (req, res) => {
 
     const nextPublishedAt =
       nextVis === 'Published' && !existing.published_at ? new Date() : existing.published_at;
+    const nextThumb =
+      body.thumbnail_url !== undefined ? body.thumbnail_url || null : existing.thumbnail_url;
 
     await pool.query(
       `UPDATE courses
        SET category_id = ?, title = ?, description = ?, syllabus = ?, instructor_name = ?,
-           difficulty_level = ?, price_usd = ?, price_stablecoin = ?, visibility_status = ?,
-           published_at = ?
+           difficulty_level = ?, price_usd = ?, price_stablecoin = ?, thumbnail_url = ?,
+           visibility_status = ?, published_at = ?
        WHERE course_id = ?`,
       [
         nextCategoryId,
@@ -286,6 +321,7 @@ router.put('/:courseCode', async (req, res) => {
         nextLevel,
         nextUsd,
         nextStable,
+        nextThumb,
         nextVis,
         nextPublishedAt,
         existing.course_id,

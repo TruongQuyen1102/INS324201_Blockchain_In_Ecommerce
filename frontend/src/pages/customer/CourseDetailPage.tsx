@@ -506,6 +506,9 @@ export const CourseDetailPage: React.FC = () => {
                 <Link to={`/courses/${rel.course_code}`}>
                   <CourseThumbnail
                     categoryId={rel.category_id}
+                    courseCode={rel.course_code}
+                    title={rel.title}
+                    thumbnailUrl={rel.thumbnail_url}
                     categoryLabel={rel.difficulty_level}
                     className="h-32"
                   />

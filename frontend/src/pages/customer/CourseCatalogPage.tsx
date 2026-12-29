@@ -244,6 +244,7 @@ export const CourseCatalogPage: React.FC = () => {
                     categoryId={course.category_id}
                     courseCode={course.course_code}
                     title={course.title}
+                    thumbnailUrl={course.thumbnail_url}
                     categoryLabel={cat?.category_name}
                     className="h-36"
                   />

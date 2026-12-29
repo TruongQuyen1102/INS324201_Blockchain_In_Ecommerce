@@ -151,7 +151,13 @@ export const SalesCourseDetailPage: React.FC = () => {
         {/* Right Thumbnail Preview Card */}
         <div className="lg:col-span-4">
           <div className="rounded-xl overflow-hidden border border-white/15 bg-[#001538] shadow-lg">
-            <CourseThumbnail categoryId={course.category_id} className="h-32" />
+            <CourseThumbnail
+              categoryId={course.category_id}
+              courseCode={course.course_code}
+              title={course.title}
+              thumbnailUrl={course.thumbnail_url}
+              className="h-32"
+            />
             <div className="px-4 py-3 flex items-center justify-between text-xs bg-[#001433]">
               <span className="font-bold text-white text-sm">
                 ${course.price_usd.toFixed(2)} USD

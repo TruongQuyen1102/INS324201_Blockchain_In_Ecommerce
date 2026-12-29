@@ -246,6 +246,7 @@ export const HomePage: React.FC = () => {
                   categoryId={leadCourse.category_id}
                   courseCode={leadCourse.course_code}
                   title={leadCourse.title}
+                  thumbnailUrl={leadCourse.thumbnail_url}
                   badgeText={leadCourse.badge ?? 'Bestseller'}
                   className="h-56"
                 />
@@ -313,6 +314,7 @@ export const HomePage: React.FC = () => {
                         categoryId={course.category_id}
                         courseCode={course.course_code}
                         title={course.title}
+                        thumbnailUrl={course.thumbnail_url}
                         badgeText={course.badge ?? 'New'}
                         className="h-40 sm:h-full min-h-[144px]"
                       />

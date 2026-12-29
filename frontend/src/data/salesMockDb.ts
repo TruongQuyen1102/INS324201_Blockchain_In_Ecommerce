@@ -36,6 +36,7 @@ export interface SalesCourse {
   what_learners_master: string[];
   price_usd: number;
   price_stablecoin: number;
+  thumbnail_url?: string | null;
   rating: number;
   visibility_status: CourseVisibility;
   published_at: string | null;

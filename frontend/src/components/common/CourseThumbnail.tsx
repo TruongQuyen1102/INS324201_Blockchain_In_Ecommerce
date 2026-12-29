@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Blocks,
   Code2,
@@ -25,6 +25,7 @@ interface CourseThumbnailProps {
   categoryId: number;
   courseCode?: string;
   title?: string;
+  thumbnailUrl?: string | null;
   categoryLabel?: string;
   badgeText?: string | null;
   className?: string;
@@ -80,13 +81,24 @@ export const CourseThumbnail: React.FC<CourseThumbnailProps> = ({
   categoryId,
   courseCode,
   title,
+  thumbnailUrl,
   categoryLabel,
   badgeText,
   className = 'h-40',
   compact = false,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [thumbnailUrl]);
+
   const visual = CATEGORY_VISUALS[categoryId] ?? CATEGORY_VISUALS[1];
   const Icon = visual.Icon;
+
+  const hasCustomImage =
+    Boolean(thumbnailUrl && thumbnailUrl.trim()) &&
+    !thumbnailUrl!.includes('cdn.g6.edu') &&
+    !imgFailed;
 
   const normalizedCode = courseCode?.toUpperCase();
   const seed = hashCode(`${normalizedCode || ''}-${title || ''}-${categoryId}`);
@@ -450,10 +462,23 @@ export const CourseThumbnail: React.FC<CourseThumbnailProps> = ({
     <div
       className={`relative overflow-hidden bg-gradient-to-br ${visual.gradient} select-none ${className}`}
     >
-      {renderArtwork()}
+      {hasCustomImage ? (
+        <>
+          <img
+            src={thumbnailUrl!}
+            alt={title || categoryLabel || 'Course cover'}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#001B44]/40 via-transparent to-[#001B44]/15" />
+        </>
+      ) : (
+        renderArtwork()
+      )}
 
       {/* Compact mode centered emblem so small thumbnails never look blank */}
-      {compact && (
+      {compact && !hasCustomImage && (
         <div className="relative z-10 absolute inset-0 flex items-center justify-center">
           <div className="w-10 h-10 rounded-xl bg-white/20 border border-white/30 backdrop-blur-sm flex items-center justify-center shadow-sm">
             <Icon className="w-5 h-5 text-white drop-shadow" />
