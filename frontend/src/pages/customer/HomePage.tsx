@@ -244,6 +244,8 @@ export const HomePage: React.FC = () => {
               <Link to={`/courses/${leadCourse.course_code}`}>
                 <CourseThumbnail
                   categoryId={leadCourse.category_id}
+                  courseCode={leadCourse.course_code}
+                  title={leadCourse.title}
                   badgeText={leadCourse.badge ?? 'Bestseller'}
                   className="h-56"
                 />
@@ -309,9 +311,10 @@ export const HomePage: React.FC = () => {
                     <Link to={`/courses/${course.course_code}`} className="sm:col-span-4">
                       <CourseThumbnail
                         categoryId={course.category_id}
+                        courseCode={course.course_code}
+                        title={course.title}
                         badgeText={course.badge ?? 'New'}
                         className="h-40 sm:h-full min-h-[144px]"
-                        compact
                       />
                     </Link>
                     <div className="sm:col-span-8 p-5 flex flex-col justify-between">

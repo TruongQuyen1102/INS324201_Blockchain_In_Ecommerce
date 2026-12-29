@@ -242,6 +242,8 @@ export const CourseCatalogPage: React.FC = () => {
                 <Link to={`/courses/${course.course_code}`}>
                   <CourseThumbnail
                     categoryId={course.category_id}
+                    courseCode={course.course_code}
+                    title={course.title}
                     categoryLabel={cat?.category_name}
                     className="h-36"
                   />
