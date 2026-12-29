@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight, LayoutGrid, Search, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Search, Star } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CourseThumbnail } from '../../components/common/CourseThumbnail';
+
+const PAGE_SIZE = 12;
 
 export const CourseCatalogPage: React.FC = () => {
   const { categories, publishedCourses, addToCart, isCourseOwned, cartCourseIds } = useApp();
@@ -17,6 +19,11 @@ export const CourseCatalogPage: React.FC = () => {
   const [priceRange, setPriceRange] = useState<'all' | 'under50' | '50to75' | 'over75'>('all');
   const [level, setLevel] = useState<'all' | 'Beginner' | 'Intermediate' | 'Advanced'>('all');
   const [sortBy, setSortBy] = useState<'rating' | 'price_asc' | 'price_desc' | 'newest'>('rating');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategory, query, level, priceRange, sortBy]);
 
   const activeCategories = categories.filter((c) => c.status === 'Active');
 
@@ -64,6 +71,33 @@ export const CourseCatalogPage: React.FC = () => {
         return new Date(b.published_at ?? b.created_at).getTime() - new Date(a.published_at ?? a.created_at).getTime();
       });
   }, [publishedCourses, categories, selectedCategory, query, level, priceRange, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCourses.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
+  const paginatedCourses = filteredCourses.slice(startIdx, startIdx + PAGE_SIZE);
+
+  const handlePageChange = (page: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(clamped);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages: (number | 'ellipsis')[] = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+      return pages;
+    }
+    pages.push(1);
+    if (safePage > 3) pages.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (safePage < totalPages - 2) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [safePage, totalPages]);
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
@@ -193,8 +227,9 @@ export const CourseCatalogPage: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {filteredCourses.map((course) => {
+        <>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {paginatedCourses.map((course) => {
             const cat = categories.find((c) => c.category_id === course.category_id);
             const owned = isCourseOwned(course.course_id);
             const inCart = cartCourseIds.includes(course.course_id);
@@ -257,7 +292,63 @@ export const CourseCatalogPage: React.FC = () => {
               </div>
             );
           })}
-        </div>
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-10 pt-6 border-t border-[#DAE1ED] flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p className="text-sm text-[#757575]">
+                Showing{' '}
+                <span className="font-semibold text-[#002761]">
+                  {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, filteredCourses.length)}
+                </span>{' '}
+                of <span className="font-semibold text-[#002761]">{filteredCourses.length}</span> courses
+              </p>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handlePageChange(safePage - 1)}
+                  disabled={safePage === 1}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DAE1ED] bg-white text-sm font-medium text-[#1F1F1F] hover:border-[#0056D2] hover:text-[#0056D2] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  Prev
+                </button>
+
+                {pageNumbers.map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`e-${idx}`} className="px-2 text-sm text-[#757575]">
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => handlePageChange(item)}
+                      className={`min-w-[36px] h-9 px-2.5 rounded-lg text-sm font-semibold cursor-pointer ${
+                        item === safePage
+                          ? 'bg-[#002761] text-white'
+                          : 'bg-white border border-[#DAE1ED] text-[#1F1F1F] hover:border-[#0056D2] hover:text-[#0056D2]'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handlePageChange(safePage + 1)}
+                  disabled={safePage === totalPages}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DAE1ED] bg-white text-sm font-medium text-[#1F1F1F] hover:border-[#0056D2] hover:text-[#0056D2] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
