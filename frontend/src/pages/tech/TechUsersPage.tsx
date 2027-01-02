@@ -4,7 +4,6 @@ import {
   Plus,
   Search,
   Shield,
-  Trash2,
   UserCheck,
   Users,
   X,
@@ -12,7 +11,7 @@ import {
 import { useTech, type TechUserRecord } from '../../context/TechContext';
 
 export const TechUsersPage: React.FC = () => {
-  const { users, techUser, createUser, updateUser, toggleUserStatus, deleteUser } = useTech();
+  const { users, techUser, createUser, updateUser, toggleUserStatus } = useTech();
 
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'All' | 'Customer' | 'Sales' | 'Technician'>('All');
@@ -256,16 +255,6 @@ export const TechUsersPage: React.FC = () => {
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
-                        {!isSelf && (
-                          <button
-                            type="button"
-                            onClick={() => void deleteUser(u.user_id)}
-                            title="Delete User"
-                            className="w-8 h-8 rounded-lg border border-[#DAE1ED] bg-white hover:border-[#D32F2F] hover:text-[#D32F2F] text-[#48546E] inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
                     </td>
                   </tr>
