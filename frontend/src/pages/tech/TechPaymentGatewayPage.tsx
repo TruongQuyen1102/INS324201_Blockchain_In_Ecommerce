@@ -723,20 +723,20 @@ export const TechPaymentGatewayPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                {selectedRefund.method_code === 'STABLECOIN_ERC20' && (
+                {selectedRefund.method_code === 'STABLECOIN_ERC20' ? (
                   <div className="p-3 rounded-xl bg-[#FFF8EB] border border-[#FCD9A8] space-y-2">
                     <p className="text-xs text-[#92400E] leading-relaxed">
                       <strong>Non-Custodial Treasury Security:</strong> Funds were already swept to
                       Enterprise Treasury ({overview?.treasury.address.slice(0, 8)}...
                       {overview?.treasury.address.slice(-4)}), whose private key is never stored on
-                      the server. Switch MetaMask to your Treasury wallet and click below, or paste
-                      an external Tx Hash:
+                      the server. Switch MetaMask to your Treasury wallet and click below to sign
+                      the on-chain refund:
                     </p>
                     <button
                       type="button"
                       disabled={payoutBusy}
                       onClick={() => void handleMetaMaskTreasuryTransfer()}
-                      className="w-full py-2 px-3 rounded-lg bg-[#F28100] hover:bg-[#D97200] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2.5 px-3 rounded-lg bg-[#F28100] hover:bg-[#D97200] disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Wallet className="w-3.5 h-3.5" />
                       {payoutBusy
@@ -744,23 +744,21 @@ export const TechPaymentGatewayPage: React.FC = () => {
                         : `Send ${selectedRefund.refund_amount} ${selectedRefund.token_symbol} via MetaMask & Confirm`}
                     </button>
                   </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-[#002761] mb-1">
+                      VietQR Bank Transfer Reference / Receipt ID
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={manualTxHash}
+                      onChange={(e) => setManualTxHash(e.target.value)}
+                      placeholder="FT261209..."
+                      className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] font-mono text-xs focus:outline-none focus:border-[#0056D2]"
+                    />
+                  </div>
                 )}
-
-                <div>
-                  <label className="block text-xs font-bold text-[#002761] mb-1">
-                    {selectedRefund.method_code === 'STABLECOIN_ERC20'
-                      ? 'Or Enter Refund Tx Hash (0x...) manually'
-                      : 'VietQR Bank Transfer Reference / Receipt ID'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={manualTxHash}
-                    onChange={(e) => setManualTxHash(e.target.value)}
-                    placeholder="0x... or FT261209..."
-                    className="w-full px-3.5 py-2 rounded-lg border border-[#DAE1ED] font-mono text-xs focus:outline-none focus:border-[#0056D2]"
-                  />
-                </div>
               </div>
             )}
 
@@ -785,18 +783,21 @@ export const TechPaymentGatewayPage: React.FC = () => {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={payoutBusy}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0056D2] hover:bg-[#0048B0] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                {payoutBusy
-                  ? 'Executing...'
-                  : payoutMode === 'onchain'
-                  ? 'Execute On-Chain Refund'
-                  : 'Confirm Refunded'}
-              </button>
+              {(payoutMode === 'onchain' && selectedRefund.refund_source.startsWith('HD Deposit')) ||
+              selectedRefund.method_code !== 'STABLECOIN_ERC20' ? (
+                <button
+                  type="submit"
+                  disabled={payoutBusy}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0056D2] hover:bg-[#0048B0] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {payoutBusy
+                    ? 'Executing...'
+                    : payoutMode === 'onchain'
+                    ? 'Execute On-Chain Refund'
+                    : 'Confirm Refunded'}
+                </button>
+              ) : null}
             </div>
           </form>
         </div>
