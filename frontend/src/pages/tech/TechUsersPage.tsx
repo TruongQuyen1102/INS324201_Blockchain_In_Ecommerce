@@ -345,9 +345,9 @@ export const TechUsersPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-[#002761] mb-1">
-                  Password{' '}
+                  {editingUser ? 'Reset Password ' : 'Password '}
                   {editingUser && (
-                    <span className="font-normal text-[#64748B]">(leave blank to keep current)</span>
+                    <span className="font-normal text-[#64748B]">(optional — leave blank to keep current)</span>
                   )}
                 </label>
                 <input
@@ -356,7 +356,7 @@ export const TechUsersPage: React.FC = () => {
                   required={!editingUser}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min 8 characters"
+                  placeholder={editingUser ? 'Enter new temporary password (min 8 chars)' : 'Min 8 characters'}
                   className="w-full px-3 py-2 rounded-lg border border-[#DAE1ED] text-sm focus:outline-none focus:border-[#0056D2]"
                 />
               </div>
