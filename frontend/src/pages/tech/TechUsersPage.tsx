@@ -352,6 +352,7 @@ export const TechUsersPage: React.FC = () => {
                 </label>
                 <input
                   type="password"
+                  autoComplete="new-password"
                   required={!editingUser}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
