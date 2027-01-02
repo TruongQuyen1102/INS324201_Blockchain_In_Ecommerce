@@ -28,7 +28,7 @@ export const CheckoutPage: React.FC = () => {
   const [selectedMethod, setSelectedMethod] = useState<'STABLECOIN_ERC20' | 'VIETQR'>(
     'STABLECOIN_ERC20'
   );
-  const [tokenSymbol, setTokenSymbol] = useState<'USDT' | 'USDC'>('USDT');
+  const [tokenSymbol, setTokenSymbol] = useState<'USDT' | 'USDC'>('USDC');
   const [networkKey, setNetworkKey] = useState<'sepolia' | 'hardhat'>('sepolia');
 
   if (!currentUser) {
