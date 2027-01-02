@@ -93,6 +93,17 @@ async function triggerAutoSweepForWallet(walletId, triggeredBy = null) {
 
     // Derive child signer strictly in memory
     const orderSigner = deriveSweepSignerInMemory(walletRow.derivation_index, provider);
+    const contractCode = await provider.getCode(tokenAddress);
+    if (!contractCode || contractCode === '0x') {
+      await pool.query('DELETE FROM sweep_logs WHERE sweep_id = ?', [sweepId]);
+      await updateWorkerHeartbeat('Auto_Sweep_Worker', 'Online', null, null);
+      return {
+        ok: false,
+        skipped: true,
+        error: `Token contract ${tokenAddress} is not deployed on ${netCfg.label} (Hardhat node restarted or wrong network).`,
+      };
+    }
+
     const tokenContract = new Contract(tokenAddress, ERC20_ABI, orderSigner);
 
     const tokenBalance = await tokenContract.balanceOf(orderSigner.address);
@@ -111,8 +122,8 @@ async function triggerAutoSweepForWallet(walletId, triggeredBy = null) {
     // Step 1: Estimate gas and fund ETH from Gas Station
     const feeData = await provider.getFeeData();
     const gasPrice = feeData.maxFeePerGas || feeData.gasPrice || 20000000000n;
-    const estimatedGasLimit = 85000n;
-    const requiredEthWei = (estimatedGasLimit * gasPrice * 130n) / 100n; // 30% buffer
+    const estimatedGasLimit = 100000n;
+    const requiredEthWei = (estimatedGasLimit * gasPrice * 200n) / 100n; // 2x buffer for Sepolia fee fluctuations
 
     const currentOrderEth = await provider.getBalance(orderSigner.address);
     let gasTxHash = null;
